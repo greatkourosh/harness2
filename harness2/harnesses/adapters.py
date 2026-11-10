@@ -30,6 +30,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -493,6 +494,128 @@ class ClaudeDesktopAdapter(Adapter):
         )
 
 
+def _read_toml(path: Path) -> dict:
+    """Parse a TOML file into a dict; a missing or unparsable file yields {}."""
+    if not path.is_file():
+        return {}
+    try:
+        with path.open("rb") as handle:
+            return tomllib.load(handle)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path} is not readable TOML: {exc}") from exc
+
+
+def _strip_section(text: str, section: str) -> str:
+    """Remove `[section]` and its keys from TOML text, leaving the rest intact.
+
+    Codex's home is shared with the Codex Desktop, whose config.toml carries
+    plugins, MCP servers and marketplaces. Re-emitting the file from a parsed
+    dict would drop every key no TOML writer here knows about, so a gateway
+    block is spliced into the original text instead — the one section this
+    adapter owns is cut out, and everything the user or Desktop wrote stays.
+    """
+    out: list[str] = []
+    skipping = False
+    for line in text.splitlines():
+        if line.strip().startswith("["):
+            skipping = line.strip() == f"[{section}]"
+        if not skipping:
+            out.append(line)
+    return "\n".join(out).strip("\n")
+
+
+def _toml_value(value: object) -> str:
+    """Render a Python value as a TOML scalar/array literal."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class CodexAdapter(Adapter):
+    """codex: `~/.codex/config.toml`, pointed at the gateway by a provider block.
+
+    codex speaks only the Responses API (`wire_api = "responses"`), which is the
+    one protocol 9router's `/v1/responses` answers — a `chat` block is rejected
+    at config load time. The API key is named by `env_key` rather than written
+    into the file, so no secret lands on disk; `run_env_set` supplies it for a
+    run, the same CredentialRef shape the deepseek adapter uses.
+    """
+
+    def current(self) -> dict:
+        return {"model_providers": _read_toml(self.spec.config_path).get("model_providers") or {}}
+
+    def configured_models(self) -> list[str]:
+        prov = (self.current()["model_providers"] or {}).get(GATEWAY_ID) or {}
+        return [str(m) for m in (prov.get("models") or [])]
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        path = self.spec.config_path
+        if not config.NINEROUTER_BASE_URL:
+            return Result(
+                False,
+                "HARNESS2_9ROUTER_BASE_URL is not set, so there is no gateway "
+                "base URL to give codex; set it in .env and re-run",
+                path,
+            )
+        models = list(allow) if allow is not None else self.configured_models()
+        existing = _read_toml(path)
+        gateway_prov = (existing.get("model_providers") or {}).get(GATEWAY_ID) or {}
+        block = {
+            "name": "9Router",
+            "base_url": config.NINEROUTER_BASE_URL,
+            "env_key": "NINEROUTER_API_KEY",
+            "wire_api": "responses",
+            "models": models,
+        }
+        # Keys the user set in this block that we cannot rewrite (e.g. a pinned
+        # `model`) must survive; ours go last so they win on a real conflict.
+        block = {**gateway_prov, **block}
+        section = f"model_providers.{GATEWAY_ID}"
+        text = _strip_section(path.read_text(encoding="utf-8"), section) if path.is_file() else ""
+        body = "\n".join(f"{k} = {_toml_value(v)}" for k, v in block.items())
+        # `model_provider` selects the provider by id and must sit *before* the
+        # first `[section]`, or TOML attaches it to the section above it and the
+        # CLI never sees it. Strip a previous pin from the header block only —
+        # lines above the first section — and splice ours in at the same spot.
+        lines = text.splitlines()
+        first_section = next(
+            (i for i, line in enumerate(lines) if line.strip().startswith("[")),
+            len(lines),
+        )
+        header = [
+            line for line in lines[:first_section]
+            if not line.strip().startswith("model_provider")
+        ]
+        rest = lines[first_section:]
+        rendered = "\n".join(header) if header else ""
+        if rendered:
+            rendered += "\n"
+        rendered += f'model_provider = "{GATEWAY_ID}"\n'
+        if rest:
+            rendered += "\n" + "\n".join(rest)
+        rendered += f"\n\n[{section}]\n{body}\n"
+        backup = _backup(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(rendered, encoding="utf-8")
+        return Result(
+            True,
+            f"gateway wired into {section} (wire_api=responses); codex only "
+            "answers prompts once a backend serves /v1/responses on the gateway",
+            path,
+            backup,
+        )
+
+    def run_env_set(self, *, workspace: Path | None = None) -> dict[str, str]:
+        """The key the config names, so `exec` can read one from the environment."""
+        if not config.NINEROUTER_API_KEY:
+            return {}
+        return {"NINEROUTER_API_KEY": config.NINEROUTER_API_KEY}
+
+
 class T3CodeAdapter(Adapter):
     """t3 code: a dotenv, because t3 keeps its state in a database.
 
@@ -562,6 +685,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "deepseek": DeepseekAdapter,
     "claude-code": ClaudeCodeAdapter,
     "claude-desktop": ClaudeDesktopAdapter,
+    "codex": CodexAdapter,
     "t3code": T3CodeAdapter,
 }
 

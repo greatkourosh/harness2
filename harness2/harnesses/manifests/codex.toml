@@ -1,0 +1,49 @@
+# codex — the openai Rust CLI, the Responses API spoken at the gateway.
+#
+# codex reaches models only over the Responses API (`wire_api = "responses"`);
+# the `chat` wire format was removed. 9router answers `/v1/responses`, but the
+# endpoint routes to backends that today hold no active credentials (the `cx/*`
+# codex models answer "No active credentials for provider: codex") while the
+# claude ids on that route time out upstream. So the peer registers its config
+# shape but is declared un-runnable until a backend serves `/v1/responses`.
+# Verified 2026-11-10: `codex exec -c model_provider=...` reaches the gateway,
+# config accepted, then hangs on sonnet; `claude-fable-5.1` on the opencode
+# key returns 403 permission (key is claude-only), and the unrestricted key
+# returns model_not_found for the codex ids.
+#
+# The Desktop payload under /usr/lib/chatgpt shares this ~/.codex home and
+# writes a config.toml of its own (plugins, MCP servers). `apply` must merge
+# into that file, never replace it — the same caution claude-code.toml records
+# for the shared ~/.claude/settings.json.
+
+id = "codex"
+label = "codex (openai CLI, Responses API)"
+config_path = "~/.codex/config.toml"
+config_format = "codex-toml"
+adapter = "codex"
+key_name = "codex_harness"
+
+binary = "codex"
+# `exec --skip-git-repo-check`: trust detection compares cwd against git
+# remotes, and a bench workspace is a bare scratch dir with no remote — codex
+# would refuse without the flag. `-s read-only` matches pi/claude-code's
+# fenced posture; `--json` makes the event stream parseable by the shared
+# renderer (the pattern opencode.toml records for its `--format json`).
+headless = [
+  "exec", "--skip-git-repo-check", "-s", "read-only",
+  "{prompt}", "--json",
+]
+# codex's model lives in config.toml (`model` key), not a CLI flag when a
+# fixed provider is wired; `-m` remains usable but the manifest pins the shape
+# through the adapter instead (model_flag = "").
+model_flag = ""
+trace_glob = "~/.codex/log/*.log"
+skills_dir = "~/.codex/skills"
+
+# Routing: codex is a coding agent first (pi's lane), not the document
+# harness; leave it out of the general pool until a Responses backend answers.
+can_run = false
+allowed_models = ["claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"]
+default_model = "claude-sonnet-4-6"
+routes = ["code", "coding", "debug", "refactor"]
+priority = 15

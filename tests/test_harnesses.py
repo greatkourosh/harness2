@@ -31,7 +31,15 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code"},
+            {
+                "pi",
+                "opencode",
+                "deepseek",
+                "claude-code",
+                "claude-desktop",
+                "codex",
+                "t3code",
+            },
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -293,6 +301,64 @@ class AdapterTests(unittest.TestCase):
         spec = registry.load_one("t3code")
         self.assertTrue(spec.can_run)
         self.assertIn("t3code", [s.id for s in registry.candidates(registry.load_all())])
+
+    def test_codex_apply_wires_the_gateway_provider_block(self):
+        """codex reaches the gateway through a `model_providers.9router` section
+        with wire_api=responses and env_key naming the key, not the secret."""
+        spec = registry.load_one("codex")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text('# full header\nmodel_provider = "openai"\n\n[x]\nk = 1\n', encoding="utf-8")
+            adapter = adapters.CodexAdapter(type(spec)(**{**spec.__dict__, "config_path": path}))
+            with patch.object(adapters.config, "NINEROUTER_BASE_URL", "http://gw/v1"), patch.object(
+                adapters.config, "NINEROUTER_API_KEY", "k"
+            ):
+                result = adapter.apply(allow=["claude-sonnet-4-6"])
+            self.assertTrue(result.ok)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("model_provider = \"9router\"", text)
+            self.assertIn("[model_providers.9router]", text)
+            self.assertIn('wire_api = "responses"', text)
+            self.assertIn('env_key = "NINEROUTER_API_KEY"', text)
+            self.assertIn('"claude-sonnet-4-6"', text)
+            self.assertNotIn('model_provider = "openai"', text)
+            self.assertIn("k = 1", text)
+            self.assertIsNotNone(result.backup)
+
+    def test_codex_apply_preserves_foreign_keys_in_the_provider_block(self):
+        """A user-set `model` inside the gateway block must survive an apply."""
+        spec = registry.load_one("codex")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(
+                '[model_providers.9router]\nmodel = "gpt-6.1-sol"\nbase_url = "http://old"\n',
+                encoding="utf-8",
+            )
+            adapter = adapters.CodexAdapter(type(spec)(**{**spec.__dict__, "config_path": path}))
+            with patch.object(adapters.config, "NINEROUTER_BASE_URL", "http://gw/v1"):
+                adapter.apply(allow=["claude-sonnet-4-6"])
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('model = "gpt-6.1-sol"', text)
+            self.assertIn('base_url = "http://gw/v1"', text)
+
+    def test_codex_rejects_apply_without_a_gateway_base_url(self):
+        spec = registry.load_one("codex")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            adapter = adapters.CodexAdapter(type(spec)(**{**spec.__dict__, "config_path": path}))
+            with patch.object(adapters.config, "NINEROUTER_BASE_URL", ""):
+                result = adapter.apply()
+            self.assertFalse(result.ok)
+            self.assertIn("HARNESS2_9ROUTER_BASE_URL", result.detail)
+
+    def test_codex_is_registered_but_not_runnable_yet(self):
+        """The gateway backend does not answer /v1/responses for the claude ids
+        (no active creds, upstream timeouts), so codex must not enter the
+        candidate pool until a backend serves Responses API — but it still
+        loads as an installed peer with a config shape."""
+        spec = registry.load_one("codex")
+        self.assertFalse(spec.can_run)
+        self.assertNotIn("codex", [s.id for s in registry.candidates(registry.load_all())])
 
 
 class SubstrateTests(unittest.TestCase):
