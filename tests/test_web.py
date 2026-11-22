@@ -59,6 +59,20 @@ _T3_JSONL = (
 )
 
 
+_KIRO_ACP_JSONL = (
+    '{"type":"runStarted","data":{"payloadSchema":"acp","engine":"v3"}}\n'
+    '{"type":"sessionUpdate","data":{"sessionId":"s1","update":'
+    '{"sessionUpdate":"config_option_update","configOptions":[]}}}\n'
+    '{"type":"sessionUpdate","data":{"sessionId":"s1","update":'
+    '{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Run a command",'
+    '"kind":"execute","rawInput":{"command":"echo hi"}}}}\n'
+    '{"type":"sessionUpdate","data":{"sessionId":"s1","update":'
+    '{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed",'
+    '"rawOutput":{"output":"hi\\n","exitCode":0,"message":"Output:\\nhi\\n\\nExit Code: 0"}}}}\n'
+    '{"type":"sessionUpdate","data":{"sessionId":"s1","update":'
+    '{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi there"}}}}\n'
+)
+
 class RenderCaptureTests(unittest.TestCase):
     """The panel's log pane reads the same renderers the benchmark side does.
 
@@ -92,6 +106,16 @@ class RenderCaptureTests(unittest.TestCase):
             '{"threadId":"t1","status":"failed","reply":null,"error":"boom"}', "t3code"
         )
         self.assertIn("[ERROR] boom", out)
+
+    def test_a_kiro_acp_stream_renders_actions_and_its_reply(self):
+        """kiro-cli's --output-format stream-json is ACP: every event is tagged
+        by data.update.sessionUpdate. Before this branch the whole capture fell
+        through to raw JSON, and the caller's answer reader found nothing."""
+        out = self._render(_KIRO_ACP_JSONL, "kiro-cli")
+        self.assertIn("[ACTION] Run a command: echo hi", out)
+        self.assertIn("[OBSERVATION] Output:", out)
+        self.assertIn("[ASSISTANT] hi there", out)
+        self.assertNotIn("config_option_update", out)
 
     def test_a_bare_prose_stream_is_shown_as_captured(self):
         """pi's `--print` writes prose, not events; the raw text IS the log."""

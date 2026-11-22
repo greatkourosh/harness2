@@ -1,0 +1,65 @@
+# kiro-cli — Kiro CLI 3.5.0 (AWS's terminal agent).
+#
+# Unlike every other peer here, kiro does NOT spend 9router. It authenticates to
+# Kiro's own service (`kiro-cli login`, Google/IdC) and its models are the ones
+# that account is entitled to (`kiro-cli chat --list-models`). Nothing in the
+# binary takes a base URL -- no ANTHROPIC_BASE_URL, no KIRO_ENDPOINT -- so there
+# is no gateway to point it at and `apply` cannot write a 9router model group.
+# It is registered because it is a real agent on this machine that the panel and
+# `do` can route to, and because its config surface (`~/.kiro/settings/cli.json`)
+# is the one thing harness2 should be able to read and write.
+#
+# Verified live 2026-11-19:
+#   kiro-cli chat --no-interactive --trust-all-tools --output-format stream-json \
+#     "Reply with exactly: KIRO_OK"   ->  KIRO_OK
+# `--output-format stream-json` emits ACP events (runStarted, sessionUpdate/
+# agent_message_chunk, turn_end), one JSON object per line, and implies
+# --no-interactive. `--trust-all-tools` is required headlessly: autopilot is on
+# by default but the shell/fs tools still ask otherwise, and nobody answers.
+
+id = "kiro-cli"
+label = "kiro-cli (Kiro, AWS)"
+# cli.json holds dotted-key settings ({"chat.defaultModel": "auto"}). The
+# `settings/` dir is the anchor because `cli.json` may not exist yet on a fresh
+# login, and `installed()` is a Path.exists() test.
+config_path = "~/.kiro"
+config_format = "kiro-cli"
+adapter = "kiro-cli"
+key_name = "kiro_cli"
+
+binary = "kiro-cli"
+headless = [
+  "chat", "{prompt}",
+  "--no-interactive",
+  "--trust-all-tools",
+  "--output-format", "stream-json",
+]
+model_flag = "--model"
+# `-r` / `--resume` resumes the most recent conversation for this directory,
+# which is what the panel's Continue needs. A long flag is used because the
+# manifest appends the flag verbatim, nothing more.
+continue_flag = "--resume"
+trace_glob = "~/.kiro/sessions/*/*/messages.jsonl"
+skills_dir = "~/.kiro/skills"
+
+# Kiro's model list is the account's entitlement, not a gateway group. These are
+# the ids `kiro-cli chat --list-models` returns (verified 2026-11-19). `auto` is
+# the vendor default and names a concrete id, so `_resolve_model` never sends a
+# glob.
+allowed_models = [
+  "auto",
+  "claude-sonnet-4.5",
+  "claude-haiku-4.5",
+  "deepseek-3.2",
+  "minimax-m2.5",
+  "minimax-m2.1",
+  "glm-5",
+  "qwen3-coder-next",
+]
+default_model = "auto"
+
+# Routing: kiro's agents are spec/bug-fix/plan-shaped and it has its own credit
+# budget, so it takes the words the others do not already own. No overlap with
+# pi's code/debug lane, opencode's plan/design/docs lane, or deepseek's `triage`.
+routes = ["spec", "ticket", "issue", "investigate"]
+priority = 2

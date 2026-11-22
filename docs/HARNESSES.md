@@ -41,8 +41,20 @@ continue_flag = "--continue"
 trace_glob = "~/.pi/agent/sessions/**/*.jsonl"
 
 # A model group. Globs match gateway ids; an empty list means unrestricted.
-allowed_models = ["All", "Safe", "Coding", "General", "Fast", "Reasoning", "Vision", "local"]
+allowed_models = [
+  "All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning",
+  "Vision", "Audio", "local",
+]
 ```
+
+Those ten are the gateway's routing combos (`GET /api/combos`), and every one of
+them must be listed by a manifest somewhere or no harness can be pointed at it.
+`FreeFallback` (the free-tier fallback chain) and `Audio` (TTS/omni) had drifted
+out of every shipped list; opencode — the harness used to run a combo
+explicitly, `--model 9router/Coding` — now carries the full set and a test
+asserts the coverage. Combo ids are **bare** (`Coding`, not `9router/Coding`):
+opencode's adapter adds the provider prefix itself, so listing the qualified
+form would double it.
 
 `continue_flag` is how that harness resumes its previous conversation in the same
 working directory (`claude -p --continue`). A harness with no such flag leaves it
@@ -89,7 +101,8 @@ the user's own file, often carrying settings this package knows nothing about.
 | `deepseek` (dsh) | `~/.dsh/profiles/headless/cordis.patch.yml` | `dsh --profile headless` | `claude-sonnet-4-6`, `ag/*`, `*qwen*`/`*glm*`/`*deepseek*` |
 | `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode auto --output-format stream-json --verbose` | Claude |
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
-| `t3code` | `/media/kourosh/DEVNVME/docker/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
+| `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
+| `kiro-cli` | `~/.kiro` | `kiro-cli chat … --no-interactive --output-format stream-json` | Kiro account's own list |
 
 `claude-desktop` is inventory-only: the Electron app has no flag that takes a
 prompt and prints an answer. Its Code sessions run through the `claude` CLI, so
@@ -143,6 +156,40 @@ A thread needs its working directory inside a project registered with
 `t3 project add`; this repo's root is registered, so `harness2-harness run
 t3code` works from the repo root. t3 reports no token usage, so `turn_count` and
 the token counts in `metrics.json` are null rather than zero.
+
+`kiro-cli` is Kiro CLI 3.5.0, AWS's terminal agent. It is the second registered
+harness that does **not** spend 9router, and for a hard reason rather than a
+choice: it authenticates to Kiro's own service (`kiro-cli login`, Google or
+IdC) and its models are the ids that account is entitled to —
+`kiro-cli chat --list-models` returns `auto`, `claude-sonnet-4.5`,
+`claude-haiku-4.5`, `deepseek-3.2`, `minimax-m2.5`, `minimax-m2.1`, `glm-5`,
+`qwen3-coder-next`. Nothing in the binary takes a base URL (no
+`ANTHROPIC_BASE_URL`, no `KIRO_ENDPOINT`), so there is no endpoint to point at
+the gateway.
+
+What that costs, concretely:
+
+- **`apply` writes no gateway group either** — it writes `chat.defaultModel`
+  into `~/.kiro/settings/cli.json` (a flat map of dotted keys, e.g.
+  `{"chat.defaultModel": "auto"}`) and leaves every other key alone. Writing a
+  9router id there would name a model Kiro does not serve.
+- **`harness2-harness key kiro-cli` is a no-op worth knowing about.** The
+  manifest still declares a `key_name`, because the registry requires one, but
+  Kiro spends its own credits (`kiro-cli chat --list-models` reports a
+  `rate_multiplier` per model) and never reads a gateway key.
+- **Routing** gives it `spec`/`ticket`/`issue`/`investigate` at priority 2 — the
+  words pi (code/debug) and opencode (plan/design/docs) do not already own.
+  `triage` is deliberately not among them: deepseek already owns it, and kiro's
+  higher priority would have taken it away.
+
+Headless: `kiro-cli chat "{prompt}" --no-interactive --trust-all-tools
+--output-format stream-json`. The stream is ACP, one JSON object per line
+(`runStarted`, `sessionUpdate` with `agent_message_chunk`, `turn_end`), and the
+model flag is `--model`. Verified 2026-11-19 with a live run returning
+`KIRO_OK`. `--trust-all-tools` is needed: autopilot is on by default but the
+shell and fs tools still ask otherwise, and nobody answers in a headless run.
+`--resume` continues this directory's most recent conversation, which is what
+the panel's Continue uses. Sessions land in `~/.kiro/sessions/*/*/messages.jsonl`.
 
 The deepseek adapter needs `pyyaml` (`uv pip install -e '.[harnesses]'`).
 
