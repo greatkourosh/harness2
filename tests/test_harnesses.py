@@ -31,7 +31,8 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop",
+             "t3code", "kiro-cli"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -48,6 +49,29 @@ class RegistryTests(unittest.TestCase):
             ["claude-sonnet-4-6", "glm-5.3", "local", "qwen3.5-plus"],
         )
         self.assertNotIn("All", registry.match_models(spec, catalog))
+
+    def test_every_live_combo_is_selectable_by_at_least_one_harness(self):
+        """A combo the gateway serves but no manifest can name is unreachable.
+
+        The combo set is the gateway's, not harness2's (it changes when the
+        router is rebuilt), so this asserts the shipped lists cover the combos
+        measured on 2026-11-22 -- `FreeFallback` and `Audio` were the two that
+        had drifted out. opencode is the run-a-combo-explicitly harness, so it
+        must carry the full set.
+        """
+        live = [
+            "Coding", "General", "Fast", "FreeFallback", "All", "Safe", "Vision",
+            "Reasoning", "Audio", "local",
+        ]
+        spec = registry.load_one("opencode")
+        self.assertEqual([m for m in live if m not in spec.allowed_models], [])
+
+    def test_combo_ids_are_bare_not_provider_qualified(self):
+        """opencode's adapter turns a bare id into `9router/<id>`; listing the
+        qualified form would double the prefix."""
+        for harness_id in ("pi", "opencode"):
+            for mid in registry.load_one(harness_id).allowed_models:
+                self.assertFalse(mid.startswith("9router/"), f"{harness_id}: {mid}")
 
     def test_empty_allow_list_means_unrestricted(self):
         spec = registry.load_one("pi")
@@ -286,6 +310,59 @@ class AdapterTests(unittest.TestCase):
         argv = ExternalCliSubstrate("t3code").argv("hi", Path("/ws"), "some-other-model")
         self.assertNotIn("some-other-model", argv)
         self.assertEqual(argv.count("--model"), 1)
+
+    def test_kiro_cli_apply_writes_its_own_default_model_not_a_gateway_group(self):
+        """Kiro authenticates to its own service and serves its account's ids
+        (`kiro-cli chat --list-models`), so a gateway id in cli.json would name a
+        model it does not have. `apply` writes `chat.defaultModel` and ignores
+        the gateway-matched `allow` list."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = registry.load_one("kiro-cli")
+            adapter = adapters.KiroCliAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            result = adapter.apply(allow=["claude-sonnet-4-6"])
+            self.assertTrue(result.ok, result.detail)
+            data = json.loads((Path(tmp) / "settings" / "cli.json").read_text())
+            self.assertEqual(data["chat.defaultModel"], "auto")
+            self.assertNotIn("claude-sonnet-4-6", json.dumps(data))
+            self.assertEqual(adapter.configured_models(), ["auto"])
+
+    def test_kiro_cli_apply_preserves_hand_set_settings(self):
+        """cli.json is the user's own file and carries far more than the model."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "settings" / "cli.json"
+            path.parent.mkdir(parents=True)
+            path.write_text('{"chat.editMode": "vim", "telemetry": false}\n')
+            spec = registry.load_one("kiro-cli")
+            adapter = adapters.KiroCliAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            adapter.apply(allow=[])
+            data = json.loads(path.read_text())
+            self.assertEqual(data["chat.editMode"], "vim")
+            self.assertIs(data["telemetry"], False)
+            self.assertEqual(data["chat.defaultModel"], "auto")
+
+    def test_kiro_cli_headless_is_non_interactive_with_a_json_stream(self):
+        """The run must ask for ACP events, not prose: the shared renderer and
+        the runner's answer reader both parse the stream. --no-interactive is
+        implied by stream-json but stated, since a harness that waits on a
+        prompt in a headless run looks like a hang."""
+        argv = ExternalCliSubstrate("kiro-cli").argv("do the thing", Path("/ws"), "glm-5")
+        self.assertEqual(argv[:2], ["kiro-cli", "chat"])
+        self.assertIn("stream-json", argv)
+        self.assertIn("--no-interactive", argv)
+        self.assertIn("--trust-all-tools", argv)
+        self.assertEqual(argv[argv.index("--model") + 1], "glm-5")
+
+    def test_kiro_cli_continues_with_resume(self):
+        spec = registry.load_one("kiro-cli")
+        self.assertEqual(spec.continue_flag, "--resume")
+        argv = ExternalCliSubstrate("kiro-cli").argv(
+            "next", Path("/ws"), "", continue_last=True
+        )
+        self.assertEqual(argv[-1], "--resume")
 
     def test_t3code_is_runnable_because_claude_ships_in_its_image(self):
         """t3 drives agents but never ships one, so it is only runnable while an

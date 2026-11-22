@@ -24,7 +24,14 @@ continue_flag = "--continue"
 trace_glob = "~/.local/share/opencode/log/*.log"
 skills_dir = "~/.config/opencode/skill"
 
-# Group assignment: opencode gets the frontier Claude group.
+# Group assignment: opencode gets the frontier Claude group, plus every routing
+# combo the gateway serves (`GET /api/combos`, 16 on 2026-11-22). opencode is the
+# documented way to run a combo explicitly (`--model 9router/Coding`), so a combo
+# missing here is a combo opencode cannot be pointed at.
+#
+# A combo id is bare (`Coding`), NOT `9router/Coding`: the latter is OpenCode's
+# provider-qualified form and is turned into `9router/<id>` by the adapter, so
+# listing the qualified form here would produce a double prefix.
 allowed_models = [
     "claude-sonnet-4-6",
     "claude-opus-4-6",
@@ -32,6 +39,8 @@ allowed_models = [
     "claude-sonnet-4-5",
     "claude-opus-4-5",
     "claude-opus-4-7",
+    "All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning",
+    "Vision", "Audio", "local",
 ]
 
 # Routing: opencode is the general-purpose interactive agent here.
