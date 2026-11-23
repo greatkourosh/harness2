@@ -1,0 +1,50 @@
+# ai_code — a zero-dependency local coding-agent web app (tools/ai_code).
+#
+# It is the same category as t3code: a *client* an operator talks to, not an
+# agent CLI. Its agent loop lives in `public/app.js` in the browser, so it had
+# no headless surface at all, and `harness2` could not drive it.
+#
+# The `--print` mode this manifest assumes was added to server.js for exactly
+# that reason: it runs the same loop in-process and writes one JSON event per
+# line to stdout in the `claude -p --output-format stream-json` shape, so both
+# readers here (`_final_text`, `render_events`) understand the capture with no
+# new branch. `--version` prints a version, which the panel's health probe uses.
+#
+# Its gateway wiring is the environment, not a file: OPENAI_BASE_URL /
+# OPENAI_API_KEY / MODEL are read at startup. `--env` loads a dotenv before
+# those constants are computed, which is how this peer is pointed at 9router
+# without the operator exporting anything.
+#
+# config_path is the checkout *directory*: `installed()` tests Path.exists(), and
+# the app's config is its own source tree, not a dotfile.
+
+id = "ai_code"
+label = "ai_code (tools/ai_code)"
+config_path = "/media/kourosh/DEVNVME/tools/ai_code"
+config_format = "ai-code"
+adapter = "ai_code"
+key_name = "ai_code"
+
+binary = "ai-code"
+# An ABSOLUTE path, not `~/...`: `argv()` substitutes manifest parts verbatim and
+# subprocess does no tilde expansion, so a `~` would reach node as a file named
+# "~" under the workspace. The adapter reads this same list to find where to
+# write, so the two cannot drift.
+headless = [
+  "--print", "{prompt}",
+  "--env", "/home/kourosh/.config/harness2/ai_code.env",
+]
+model_flag = "--model"
+trace_glob = "/media/kourosh/DEVNVME/tools/ai_code/runs/**/*.jsonl"
+
+can_run = true
+
+# No model group is written: see AiCodeAdapter. The default names a combo the
+# gateway answers, and is also the MODEL the service.env hands the server.
+allowed_models = ["claude-sonnet-4-6"]
+default_model = "claude-sonnet-4-6"
+
+# Routing: interactive chat/explain work, deliberately below opencode (5) and
+# t3code (3) so it never steals a specialist's task.
+routes = ["chat", "ask", "explain", "browse", "review"]
+priority = 4

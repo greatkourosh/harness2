@@ -556,6 +556,57 @@ class T3CodeAdapter(Adapter):
         )
 
 
+class AiCodeAdapter(Adapter):
+    """ai_code: a dotenv, because the app reads its gateway from the environment.
+
+    `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `MODEL` are read at startup and there
+    is no config file to rewrite, so the model group has nowhere to go. What
+    `apply` writes is the dotenv the manifest's `--env` loads — the same merge,
+    backup and 0600 as t3's, because the file holds a gateway key.
+    """
+
+    def _env_path(self) -> Path:
+        """The dotenv the manifest's `headless` argv hands the server.
+
+        Read from the manifest, not duplicated here: whichever path argv names
+        is the one `apply` writes, so the two cannot drift apart.
+        """
+        argv = list(self.spec.headless)
+        if "--env" in argv and argv.index("--env") + 1 < len(argv):
+            return Path(argv[argv.index("--env") + 1]).expanduser()
+        return Path("~/.config/harness2/ai_code.env").expanduser()
+
+    def current(self) -> dict:
+        return {"env_file": _read_env(self._env_path())}
+
+    def configured_models(self) -> list[str]:
+        # The model is one env var, not a list; report what that var names.
+        return [self.spec.default_model] if self.spec.default_model else []
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        if not config.NINEROUTER_API_KEY:
+            return Result(
+                False,
+                "HARNESS2_9ROUTER_API_KEY is not set, so there is no gateway key to "
+                "hand ai_code; set it in .env and re-run",
+                self._env_path(),
+            )
+        updates = {
+            "OPENAI_API_KEY": config.NINEROUTER_API_KEY,
+            "MODEL": self.spec.default_model,
+        }
+        if config.NINEROUTER_BASE_URL:
+            updates["OPENAI_BASE_URL"] = config.NINEROUTER_BASE_URL
+        backup = _write_env(self._env_path(), updates, defaults={})
+        return Result(
+            True,
+            "gateway wired into the ai_code dotenv (its model is one env var, so no "
+            "list is written); start the UI with `ai-code` or leave it to harness2",
+            self._env_path(),
+            backup,
+        )
+
+
 ADAPTERS: dict[str, type[Adapter]] = {
     "pi": PiAdapter,
     "opencode": OpencodeAdapter,
@@ -563,6 +614,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "claude-code": ClaudeCodeAdapter,
     "claude-desktop": ClaudeDesktopAdapter,
     "t3code": T3CodeAdapter,
+    "ai_code": AiCodeAdapter,
 }
 
 

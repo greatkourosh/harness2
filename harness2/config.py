@@ -33,16 +33,13 @@ class ConfigError(RuntimeError):
     """A required deployment value is missing; the message carries the remediation."""
 
 
-def load_dotenv(path: Path = ROOT / ".env") -> None:
-    """Load KEY=VALUE lines from `path` into os.environ with setdefault (the shell wins).
-
-    Accepts blank lines, `#` comments, an optional `export ` prefix, and single- or
-    double-quoted values. A missing or unreadable file is not an error.
-    """
+def dotenv_values(path: Path) -> dict[str, str]:
+    """Parse a dotenv file. Missing or unreadable is {}, not an error."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except OSError:
-        return
+        return {}
+    out: dict[str, str] = {}
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -58,6 +55,13 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
             value = value[1:-1]
         elif " #" in value:
             value = value.split(" #", 1)[0].rstrip()
+        out[key] = value
+    return out
+
+
+def load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Load KEY=VALUE lines from `path` into os.environ with setdefault (the shell wins)."""
+    for key, value in dotenv_values(path).items():
         os.environ.setdefault(key, value)
 
 

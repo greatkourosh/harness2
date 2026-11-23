@@ -90,6 +90,7 @@ the user's own file, often carrying settings this package knows nothing about.
 | `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode auto --output-format stream-json --verbose` | Claude |
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
 | `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
+| `ai_code` | `/media/kourosh/DEVNVME/tools/ai_code` | `ai-code --print` | `claude-sonnet-4-6` |
 
 `claude-desktop` is inventory-only: the Electron app has no flag that takes a
 prompt and prints an answer. Its Code sessions run through the `claude` CLI, so
@@ -143,6 +144,29 @@ A thread needs its working directory inside a project registered with
 `t3 project add`; this repo's root is registered, so `harness2-harness run
 t3code` works from the repo root. t3 reports no token usage, so `turn_count` and
 the token counts in `metrics.json` are null rather than zero.
+
+`ai_code` is a zero-dependency coding-agent web app at
+`/media/kourosh/DEVNVME/tools/ai_code`. Its agent loop originally ran only in
+the browser (`public/app.js`), so it had no surface this package could drive.
+The `--print "<prompt>"` mode was added to its `server.js` for exactly that
+reason: it runs the same loop in-process and writes one JSON event per line in
+the `claude -p --output-format stream-json` shape, so `_final_text` and
+`render_events` read the capture with no ai_code branch. `--version` prints a
+version, which the panel's health probe calls.
+
+- **`apply` writes a dotenv, not a model list.** ai_code reads
+  `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `MODEL` from the environment at
+  startup, so its model is one variable and there is no group to write. The file
+  is `~/.config/harness2/ai_code.env` — the same path the manifest's
+  `--env` loads, written 0600 because it holds a gateway key. A running UI was
+  started before `apply`, so restart it (`ai-code`) to pick the values up.
+- **`~/.local/bin/ai-code` is a symlink to `server.js`**, which carries a
+  `#!/usr/bin/env node` line and the executable bit. Same shape as `pi`'s
+  wrapper; no shell script is needed — but that symlink is why the entry-point
+  guard compares **real** paths. Node sets `process.argv[1]` to the symlink and
+  `import.meta.url` to the file it points at, so the usual `argv[1] ===
+  fileURLToPath(import.meta.url)` test was false and `--print` exited 0 having
+  printed nothing: a run that looked clean, cost nothing, and answered nothing.
 
 The deepseek adapter needs `pyyaml` (`uv pip install -e '.[harnesses]'`).
 

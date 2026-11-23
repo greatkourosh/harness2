@@ -31,7 +31,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "ai_code"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -293,6 +293,46 @@ class AdapterTests(unittest.TestCase):
         spec = registry.load_one("t3code")
         self.assertTrue(spec.can_run)
         self.assertIn("t3code", [s.id for s in registry.candidates(registry.load_all())])
+
+    def _aicode_adapter(self, tmp: str):
+        spec = registry.load_one("ai_code")
+        return adapters.AiCodeAdapter(
+            type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+        )
+
+    def test_ai_code_apply_writes_the_dotenv_its_headless_mode_loads(self):
+        """ai_code reads OPENAI_* from the environment, so `apply` writes the
+        dotenv the manifest's `--env` points at — the two paths must not drift."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self._aicode_adapter(tmp)
+            # Redirect the write into the temp dir, and let the real `_env_path`
+            # still be checked against the manifest below.
+            written = Path(tmp) / "ai_code.env"
+            with patch.object(adapter, "_env_path", lambda: written), patch.object(
+                adapters.config, "NINEROUTER_BASE_URL", "http://127.0.0.1:20128/v1"
+            ), patch.object(adapters.config, "NINEROUTER_API_KEY", "sk-test"):
+                result = adapter.apply(allow=["claude-sonnet-4-6"])
+            self.assertTrue(result.ok, result.detail)
+            text = written.read_text(encoding="utf-8")
+            self.assertIn("OPENAI_BASE_URL=http://127.0.0.1:20128/v1", text)
+            self.assertIn("OPENAI_API_KEY=sk-test", text)
+            self.assertIn("MODEL=claude-sonnet-4-6", text)
+            self.assertEqual(written.stat().st_mode & 0o777, 0o600)
+
+    def test_ai_code_applies_where_its_headless_argv_reads(self):
+        """`--env` is substituted verbatim into argv and subprocess does not
+        expand `~`, so the manifest must carry an absolute path — and `apply`
+        must write exactly that path."""
+        spec = registry.load_one("ai_code")
+        argv = ExternalCliSubstrate("ai_code").argv("hi", Path("/ws"), "")
+        self.assertEqual(argv[:2], ["ai-code", "--print"])
+        self.assertEqual(argv[2], "hi")
+        enforced = argv[argv.index("--env") + 1]
+        self.assertTrue(Path(enforced).is_absolute(), enforced)
+        self.assertFalse(enforced.startswith("~"), "subprocess would not expand it")
+        self.assertEqual(
+            adapters.AiCodeAdapter(spec)._env_path(), Path(enforced)
+        )
 
 
 class SubstrateTests(unittest.TestCase):
