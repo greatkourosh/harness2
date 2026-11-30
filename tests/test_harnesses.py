@@ -21,7 +21,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from harness2.benchmarks import external_runner
 from harness2.harnesses import adapters, registry
+from harness2.substrate import codex
 from harness2.substrate.external_cli import ExternalCliSubstrate
 
 
@@ -31,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -258,6 +260,54 @@ class AdapterTests(unittest.TestCase):
             self.assertIn("T3CODE_PORT=9999", text, "a hand-set value is not overwritten")
             self.assertEqual(path.stat().st_mode & 0o777, 0o600, "holds a gateway key")
 
+    def _kiro_adapter(self, tmp: str):
+        spec = registry.load_one("kiro-cli")
+        return adapters.KiroCliAdapter(
+            type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+        )
+
+    def test_kiro_apply_writes_only_the_default_model(self):
+        """Kiro serves its own account's models, so a gateway `allow` list written
+        into `chat.defaultModel` would name a model Kiro cannot run."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "settings").mkdir()
+            (Path(tmp) / "settings" / "cli.json").write_text("{}", encoding="utf-8")
+            adapter = self._kiro_adapter(tmp)
+            result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])
+            self.assertTrue(result.ok, result.detail)
+            written = json.loads((Path(tmp) / "settings" / "cli.json").read_text())
+            self.assertEqual(written, {"chat.defaultModel": "auto"})
+            self.assertEqual(adapter.configured_models(), ["auto"])
+
+    def test_kiro_acp_stream_is_read_by_both_readers(self):
+        """kiro's `--output-format stream-json` is ACP, not the codex or claude
+        shape; without the ACP branch both readers report no output."""
+        events = [
+            {"type": "runStarted", "data": {"payloadSchema": "acp"}},
+            {"type": "sessionUpdate", "data": {"update": {
+                "sessionUpdate": "tool_call", "title": "shell",
+                "rawInput": {"command": "ls"}}}},
+            {"type": "sessionUpdate", "data": {"update": {
+                "sessionUpdate": "tool_call_update", "status": "completed",
+                "rawOutput": {"message": "a.txt"}}}},
+            {"type": "sessionUpdate", "data": {"update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": "KIRO_"}}}},
+            {"type": "sessionUpdate", "data": {"update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": "OK"}}}},
+            {"type": "runFinished", "data": {"finalText": "KIRO_OK"}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kiro.jsonl"
+            path.write_text("".join(json.dumps(e) + "\n" for e in events))
+            self.assertIsNotNone(codex._acp_stream_raw(path))
+            rendered = codex.render_events(path, obs_trunc=200, max_chars=4000)
+            self.assertIn("[ACTION] shell", rendered)
+            self.assertIn("[OBSERVATION] a.txt", rendered)
+            self.assertIn("[ASSISTANT] KIRO_OK", rendered)
+            self.assertEqual(external_runner._final_text(path), "KIRO_OK")
+
     def test_t3code_headless_puts_the_prompt_after_the_project(self):
         """`thread start` takes <project> <message>; the other order sends the
         prompt as the project and the command fails."""
@@ -361,7 +411,8 @@ class SubstrateTests(unittest.TestCase):
             self.assertEqual(default["config"]["model"], "glm-cn/glm-5.3")
 
     def test_exec_env_applies_adapter_values_after_the_drops(self):
-        """A dropped ambient var must not also be the value the adapter supplies."""
+        """A dropped ambient var must not survive as its ambient value; the
+        manifest's `[env]` block may then supply its own fast-route value."""
         substrate = ExternalCliSubstrate("claude-code")
         leaked = {
             "ANTHROPIC_API_KEY": "leaked",
@@ -369,7 +420,8 @@ class SubstrateTests(unittest.TestCase):
         }
         env = substrate.exec_env(leaked)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
-        self.assertNotIn("ANTHROPIC_DEFAULT_OPUS_MODEL", env)
+        self.assertNotEqual(env.get("ANTHROPIC_DEFAULT_OPUS_MODEL"), "claude-opus-5[1m]")
+        self.assertTrue(env.get("ANTHROPIC_DEFAULT_OPUS_MODEL"), "manifest supplies one")
         self.assertTrue(env.get("ANTHROPIC_AUTH_TOKEN"))
         self.assertTrue(env.get("ANTHROPIC_BASE_URL"))
 

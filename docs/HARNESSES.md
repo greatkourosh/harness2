@@ -87,8 +87,9 @@ the user's own file, often carrying settings this package knows nothing about.
 | `pi` | `~/.pi/agent/models.json` | `pi --print` | routing combos |
 | `opencode` | `~/.config/opencode/opencode.json` | `opencode run … --format json` | Claude |
 | `deepseek` (dsh) | `~/.dsh/profiles/headless/cordis.patch.yml` | `dsh --profile headless` | `claude-sonnet-4-6`, `ag/*`, `*qwen*`/`*glm*`/`*deepseek*` |
-| `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode auto --output-format stream-json --verbose` | Claude |
+| `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode bypassPermissions --output-format stream-json --verbose` | local first, Claude on `--model` |
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
+| `kiro-cli` | `~/.kiro/settings/cli.json` | `kiro-cli chat … --output-format stream-json` | Kiro's own entitlement |
 | `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
 
 `claude-desktop` is inventory-only: the Electron app has no flag that takes a
@@ -175,6 +176,20 @@ before it was written down:
   and the run looks like a completed task that did nothing. The fence allows the
   run's workspace and denies the rest; `OpencodeAdapter.run_env_set` supplies it
   from the workspace `exec_env` is told about.
+
+`kiro-cli` is the exception to the gateway story. Kiro authenticates to its own
+service (`kiro-cli login`, Google/IdC) and its model list is the account's
+entitlement, so no part of the binary takes a base URL and nothing points it at
+9router. `apply` therefore writes only `chat.defaultModel` into
+`~/.kiro/settings/cli.json` — the manifest's `default_model`, never the caller's
+gateway `allow` list, because a 9router combo id names a model Kiro does not
+serve. It is registered because it is a real agent here that the panel and `do`
+can route to, and because its flat dotted-key settings file is the one surface
+harness2 should read and write. Its headless stream is ACP
+(`--output-format stream-json`), not the codex or claude shape, so both readers
+carry a kiro branch: `_final_text` concatenates `agent_message_chunk` prose, and
+`_render_acp_events` maps `tool_call`/`tool_call_update`/`agent_message_chunk`
+onto the shared `[ACTION]`/`[OBSERVATION]` grammar.
 
 ## Getting the binaries on PATH
 
@@ -284,7 +299,7 @@ the same set quickly, and it is the source `harness2-harness models` uses:
 | Endpoint | Latency | Contents |
 |---|---|---|
 | `/api/models` | ~0.4s | ~1690 individual models |
-| `/api/combos` | fast | 16 routing combos (`All`, `Safe`, `claude-sonnet-4-6`, …) |
+| `/api/combos` | fast | the routing combos (`All`, `Safe`, `Coding`, `FreeFallback`, `Audio`, …) |
 
 Both are merged by `ninerouter.fetch_models()`, which caches the result on disk
 (`dependencies/.9router-models.json`). Combos do **not** appear in `/api/models`,
@@ -472,9 +487,15 @@ Two things worth knowing about this path:
     prefix silently drops it. The claude branch parses by the `{` prefix instead;
     codex's own reading rule is unchanged.
 
-  A harness that emits neither shape still gets the honest `metrics_note`. The
-  renderer is not a per-harness registry — a third shape would earn one, the
-  second did not.
+  A third shape arrived with `kiro-cli`: ACP wraps each event as
+  `{"type", "data": {"update": {...}}}`, tagged by the update's own
+  `sessionUpdate`. It is identified structurally (`_acp_stream_raw` looks for any
+  event carrying a `sessionUpdate` key) rather than by harness name, and
+  `_render_acp_events` maps `tool_call`, `tool_call_update` and
+  `agent_message_chunk` onto the same `[ACTION]`/`[OBSERVATION]` grammar. The
+  bookkeeping updates (`config_option_update`, `session_info_update`,
+  `available_commands_update`) are dropped. A harness that emits none of the
+  three shapes still gets the honest `metrics_note`.
 
   `harness2-harness bench` writes the same stream to `<harness>_session.jsonl`,
   and `harness2/benchmarks/external_runner.py` summarises it with its own reader;
@@ -482,16 +503,21 @@ Two things worth knowing about this path:
   a bench run reported `turn_count: 1, input_tokens: 30952, output_tokens: 1`
   matching its raw `result` event, where before the fix `turn_count` was null
   (the totals only looked right by luck, because the assistant events are zero).
-- **Headless delivery needs a permission mode that lets Bash run, and
-  `acceptEdits` is not one.** With a prompting mode `claude -p` holds every
-  unlisted action for approval, has nobody to ask, and the agent burns its whole
-  wall retrying: one measured rollout spent 5400s on 322 denials and delivered a
-  scratch file. `acceptEdits` auto-approves only edits and a small safe-command
-  allowlist — `echo` passes, `python3 -c`, `unzip -l`, `pandoc` and `awk` do not
-  (0 allowed / 1 denied on a straight probe). LAB cannot work under that, because
-  reading a binary document *is* `python3 scripts/read_doc.py <path>`. The
-  manifest therefore carries `--permission-mode auto` (3/3 on the same probe),
-  which lets Bash run while keeping the classifier in the loop; the alternative
-  `bypassPermissions` is what the codex cell effectively does already
-  (`--dangerously-bypass-approvals-and-sandbox`). The workspace is a per-run
-  scratch directory either way.
+- **Headless delivery needs a permission mode that lets Bash run, and neither
+  `acceptEdits` nor `auto` survives a slow gateway.** With a prompting mode
+  `claude -p` holds every unlisted action for approval, has nobody to ask, and
+  the agent burns its whole wall retrying: one measured rollout spent 5400s on
+  322 denials and delivered a scratch file. `acceptEdits` auto-approves only
+  edits and a small safe-command allowlist — `echo` passes, `python3 -c`,
+  `unzip -l`, `pandoc` and `awk` do not (0 allowed / 1 denied on a straight
+  probe). LAB cannot work under that, because reading a binary document *is*
+  `python3 scripts/read_doc.py <path>`. `auto` lets Bash run, but its safety
+  classifier is itself a model call through the `haiku` alias; on a slow 9router
+  combo that call times out, the command is auto-rejected, and a panel task
+  spends its whole hour retrying for no output.
+  The manifest therefore carries `--permission-mode bypassPermissions`, which
+  takes the classifier off the critical path — the same posture the codex cell
+  already takes (`--dangerously-bypass-approvals-and-sandbox`). The workspace is
+  a per-run scratch clone either way. The `[env]` block still pins the three
+  `ANTHROPIC_DEFAULT_*_MODEL` aliases to fast local models, because the agent's
+  own calls hit those aliases even with the classifier bypassed.

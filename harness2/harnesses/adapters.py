@@ -556,8 +556,49 @@ class T3CodeAdapter(Adapter):
         )
 
 
+class KiroCliAdapter(Adapter):
+    """kiro-cli: `~/.kiro/settings/cli.json`, a flat map of dotted settings keys.
+
+    Kiro authenticates to its own service and its model list is the account's
+    entitlement (`kiro-cli chat --list-models`), not a gateway group. There is
+    no base-URL setting in the binary to point at 9router, so `apply` cannot do
+    what it does for every other peer; what it CAN write is the default model
+    (`chat.defaultModel`), which is the manifest's `default_model` and not the
+    caller's gateway-matched `allow` list -- writing a 9router id there would
+    name a model Kiro does not serve.
+    """
+
+    def _settings_path(self) -> Path:
+        return self.spec.config_path / "settings" / "cli.json"
+
+    def current(self) -> dict:
+        return {"settings": _read_json(self._settings_path())}
+
+    def configured_models(self) -> list[str]:
+        model = (self.current()["settings"] or {}).get("chat.defaultModel")
+        return [str(model)] if model else []
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        path = self._settings_path()
+        data = _read_json(path)
+        # `allow` is the gateway's catalog; kiro serves its own ids, so it is
+        # ignored on purpose rather than written.
+        if self.spec.default_model:
+            data["chat.defaultModel"] = self.spec.default_model
+        backup = _write_json(path, data)
+        chosen = data.get("chat.defaultModel") or "(unset)"
+        return Result(
+            True,
+            f"chat.defaultModel={chosen} (Kiro serves its own account's models, so "
+            f"no gateway model list is written and no gateway key is used)",
+            path,
+            backup,
+        )
+
+
 ADAPTERS: dict[str, type[Adapter]] = {
     "pi": PiAdapter,
+    "kiro-cli": KiroCliAdapter,
     "opencode": OpencodeAdapter,
     "deepseek": DeepseekAdapter,
     "claude-code": ClaudeCodeAdapter,

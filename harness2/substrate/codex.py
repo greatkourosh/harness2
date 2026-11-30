@@ -556,6 +556,71 @@ def _int_or_zero(v) -> int:
         return 0
 
 
+def _acp_stream_raw(path: Path) -> str | None:
+    """The raw text when this is a kiro-cli ACP stream (`--output-format stream-json`).
+
+    ACP wraps every event as {"type","data":{...,"update":{...}}}, where the
+    `update` dict is tagged by its own `sessionUpdate` key. Neither codex (no
+    `item`/`payload`) nor claude (no `result`/`assistant`) matches that, so it is
+    identified here rather than falling through to "(no parseable events)".
+    """
+    try:
+        raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for ev in _iter_json_lines(raw):
+        update = (ev.get("data") or {}).get("update") if isinstance(ev.get("data"), dict) else None
+        if isinstance(update, dict) and "sessionUpdate" in update:
+            return raw
+    return None
+
+
+def _render_acp_events(raw: str, *, obs_trunc: int, max_chars: int, args_trunc: int) -> str:
+    """Render a kiro-cli ACP capture into the shared [ACTION]/[OBSERVATION] grammar.
+
+    The three events that matter are `tool_call` (an ACTION, from its rawInput),
+    `tool_call_update` with a terminal status (an OBSERVATION, from rawOutput), and
+    `agent_message_chunk` (the closing prose). The rest -- config_option_update,
+    session_info_update, available_commands_update -- is session bookkeeping that
+    would drown the trajectory, so it is skipped.
+    """
+    lines: list[str] = []
+    said: list[str] = []
+    for ev in _iter_json_lines(raw):
+        update = (ev.get("data") or {}).get("update") if isinstance(ev.get("data"), dict) else None
+        if not isinstance(update, dict):
+            continue
+        kind = update.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            content = update.get("content")
+            if isinstance(content, dict) and content.get("type") == "text":
+                said.append(str(content.get("text") or ""))
+            continue
+        if kind == "tool_call":
+            name = update.get("title") or update.get("kind") or "tool"
+            args = _claude_tool_args(name, update.get("rawInput"), args_trunc)
+            _emit(lines, f"[ACTION] {_clip(name, 120)}: {args}")
+            continue
+        if kind == "tool_call_update" and update.get("status") in ("completed", "failed"):
+            output = update.get("rawOutput") or {}
+            text = output.get("message") if isinstance(output, dict) else None
+            if not text:
+                text = _text_of(update.get("content"))
+            if text:
+                tag = "OBSERVATION" if update.get("status") == "completed" else "ERROR"
+                _emit(lines, f"[{tag}] {_clip(text, obs_trunc)}")
+            continue
+    if said:
+        _emit(lines, f"[ASSISTANT] {_clip(''.join(said).strip(), obs_trunc)}")
+    rendered = "\n".join(lines).strip()
+    if not rendered:
+        return "(no parseable events in trajectory)"
+    if len(rendered) > max_chars:
+        dropped = len(rendered) - max_chars
+        rendered = rendered[:max_chars] + "\n" + _TRUNC_FMT.format(n=dropped)
+    return rendered
+
+
 def render_events(path: Path, *, obs_trunc: int, max_chars: int, args_trunc: int = 2000) -> str:
     """Render a codex exec/rollout stream into the shared grammar.
 
@@ -571,6 +636,11 @@ def render_events(path: Path, *, obs_trunc: int, max_chars: int, args_trunc: int
     if raw is not None:
         return render_claude_events(path, raw, obs_trunc=obs_trunc, max_chars=max_chars,
                                     args_trunc=args_trunc)
+
+    acp = _acp_stream_raw(path)
+    if acp is not None:
+        return _render_acp_events(acp, obs_trunc=obs_trunc, max_chars=max_chars,
+                                  args_trunc=args_trunc)
 
     lines: list[str] = []
     for ev in parse_items(Path(path)):

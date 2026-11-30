@@ -89,7 +89,7 @@ task through the panel gave
 
 ```
 ConfigError: no adapter for harness 't3code' (adapter='t3code');
-known: claude-code, claude-desktop, deepseek, opencode, pi
+known: claude-code, claude-desktop, deepseek, kiro-cli, opencode, pi, t3code
 ```
 
 — the code was correct and committed; the process had started before the commit
@@ -186,12 +186,16 @@ task's log here reads like the same task's trajectory there: one
 `[ACTION]`/`[OBSERVATION]`/`[ASSISTANT]` line per event instead of one JSON
 object per line.
 
-Two shapes are not event streams and are handled separately:
+Three shapes are not plain event streams and are handled separately:
 
 - **t3code** writes one object per turn (`{"threadId":…,"reply":…}`), not a
   stream. It gets a small renderer of its own.
 - **pi** (`--print`) writes bare prose. There is nothing to parse, so the raw
   text is the log.
+- **kiro-cli** writes ACP: `{"type","data":{"update":{…}}}`, tagged by the
+  update's `sessionUpdate`. `_render_acp_events` turns `tool_call` and
+  `tool_call_update` into `[ACTION]`/`[OBSERVATION]` and `agent_message_chunk`
+  into the closing prose; session bookkeeping updates are dropped.
 
 Anything no renderer recognises falls back to raw, and a harness that dies at
 startup writes only `<harness>_stderr.log`, which the pane shows while the

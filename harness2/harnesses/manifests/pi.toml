@@ -20,7 +20,15 @@ trace_glob = "~/.pi/agent/sessions/**/*.jsonl"
 skills_dir = "~/.pi/agent/skills"
 
 # Group assignment: pi is the local-model harness.
-allowed_models = ["All", "Safe", "Coding", "General", "Fast", "Reasoning", "Vision", "local"]
+#
+# The full live combo set (`GET /api/combos` on the gateway). `FreeFallback` and
+# `Audio` exist there but were missing here, so pi could not be pointed at the
+# free-tier fallback chain or the TTS/omni lane at all. Verified 2026-11-22
+# against the gateway: 16 combos.
+allowed_models = [
+  "All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning",
+  "Vision", "Audio", "local",
+]
 
 # Routing: which task words suit pi. See `route` in registry.py.
 routes = ["code", "coding", "debug", "bug", "refactor", "test", "compile", "regex"]

@@ -125,6 +125,7 @@ def _final_text(session: Path) -> str:
         return ""
     raw = session.read_text(encoding="utf-8", errors="replace")
     last_result, last_item_text = "", ""
+    said_parts: list[str] = []
     for line in raw.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -146,6 +147,14 @@ def _final_text(session: Path) -> str:
         if isinstance(ev.get("reply"), str) and ev["reply"].strip():
             last_result = ev["reply"]
             continue
+        # kiro-cli: ACP nests the assistant prose in data.update, tagged by
+        # sessionUpdate. Chunks arrive per token group, so they concatenate.
+        update = (ev.get("data") or {}).get("update") if isinstance(ev.get("data"), dict) else None
+        if isinstance(update, dict) and update.get("sessionUpdate") == "agent_message_chunk":
+            content = update.get("content")
+            if isinstance(content, dict) and content.get("type") == "text":
+                said_parts.append(str(content.get("text") or ""))
+            continue
         # codex and opencode: a thread item / part carrying text.
         item = ev.get("item") if isinstance(ev.get("item"), dict) else ev.get("part")
         if isinstance(item, dict):
@@ -154,7 +163,7 @@ def _final_text(session: Path) -> str:
             if itype in ("agent_message", "text", "message") and isinstance(text, str) \
                     and text.strip():
                 last_item_text = text
-    return (last_result or last_item_text).strip()
+    return (last_result or last_item_text or "".join(said_parts)).strip()
 
 def run_one(
     *,
