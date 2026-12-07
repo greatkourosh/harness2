@@ -41,7 +41,7 @@ continue_flag = "--continue"
 trace_glob = "~/.pi/agent/sessions/**/*.jsonl"
 
 # A model group. Globs match gateway ids; an empty list means unrestricted.
-allowed_models = ["All", "Safe", "Coding", "General", "Fast", "Reasoning", "Vision", "local"]
+allowed_models = ["All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning", "Vision", "Audio", "local"]
 ```
 
 `continue_flag` is how that harness resumes its previous conversation in the same
@@ -84,7 +84,7 @@ the user's own file, often carrying settings this package knows nothing about.
 
 | id | config | headless | model group |
 |---|---|---|---|
-| `pi` | `~/.pi/agent/models.json` | `pi --print` | routing combos |
+| `pi` | `~/.pi/agent/models.json` | `pi --print` | routing combos (incl. `FreeFallback`, `Audio`) |
 | `opencode` | `~/.config/opencode/opencode.json` | `opencode run … --format json` | Claude |
 | `deepseek` (dsh) | `~/.dsh/profiles/headless/cordis.patch.yml` | `dsh --profile headless` | `claude-sonnet-4-6`, `ag/*`, `*qwen*`/`*glm*`/`*deepseek*` |
 | `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode bypassPermissions --output-format stream-json --verbose` | local first, Claude on `--model` |
