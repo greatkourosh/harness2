@@ -86,6 +86,7 @@ the user's own file, often carrying settings this package knows nothing about.
 |---|---|---|---|
 | `pi` | `~/.pi/agent/models.json` | `pi --print` | routing combos (incl. `FreeFallback`, `Audio`) |
 | `opencode` | `~/.config/opencode/opencode.json` | `opencode run … --format json` | Claude |
+| `freehand` | `~/.freehand/config.json` | `freehand -p … --json` | routing combos (incl. `FreeFallback`, `Audio`) |
 | `deepseek` (dsh) | `~/.dsh/profiles/headless/cordis.patch.yml` | `dsh --profile headless` | `claude-sonnet-4-6`, `ag/*`, `*qwen*`/`*glm*`/`*deepseek*` |
 | `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode bypassPermissions --output-format stream-json --verbose` | local first, Claude on `--model` |
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
@@ -176,6 +177,15 @@ before it was written down:
   and the run looks like a completed task that did nothing. The fence allows the
   run's workspace and denies the rest; `OpencodeAdapter.run_env_set` supplies it
   from the workspace `exec_env` is told about.
+
+`freehand` (Microsoft, added 2026-12-09) is the one peer that keeps no model
+*group*: `~/.freehand/config.json` is a connection (provider, api_base,
+api_key_env, one `model`). So `apply` writes the connection — pointing the CLI
+at 9router — rather than a model list, and records the manifest's default model
+as the connection's `model`; the model for a run still comes from `--model` per
+call. Its `--json` stream closes with a `result` event whose `summary` is the
+final reply, which `_final_text` reads (it also emits `model_call` per
+assistant round, counted as a turn).
 
 `kiro-cli` is the exception to the gateway story. Kiro authenticates to its own
 service (`kiro-cli login`, Google/IdC) and its model list is the account's

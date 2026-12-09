@@ -89,7 +89,7 @@ def _read_metrics_stream(session: Path, harness: str) -> dict:
         if not isinstance(ev, dict):
             continue
         etype = ev.get("type") or ev.get("event") or ""
-        if etype in ("step_finish", "turn.completed", "message_stop"):
+        if etype in ("step_finish", "turn.completed", "message_stop", "model_call"):
             turns += 1
         if isinstance(ev.get("num_turns"), int):
             declared_turns = ev["num_turns"]
@@ -140,6 +140,11 @@ def _final_text(session: Path) -> str:
         # claude: the terminal result event's `result` is the closing message.
         if etype == "result" and isinstance(ev.get("result"), str) and ev["result"].strip():
             last_result = ev["result"]
+            continue
+        # freehand: `--json` closes with a `result` event whose `summary` is the
+        # model's final reply (beside status/session/model/usage).
+        if etype == "result" and isinstance(ev.get("summary"), str) and ev["summary"].strip():
+            last_result = ev["summary"]
             continue
         # t3 code: `thread start --wait --json` prints one object carrying the
         # reply under `reply` (beside threadId/runId/status). It is neither the

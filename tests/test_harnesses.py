@@ -33,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -307,6 +307,45 @@ class AdapterTests(unittest.TestCase):
             self.assertIn("[OBSERVATION] a.txt", rendered)
             self.assertIn("[ASSISTANT] KIRO_OK", rendered)
             self.assertEqual(external_runner._final_text(path), "KIRO_OK")
+
+    def test_freehand_apply_writes_gateway_and_default_model(self):
+        """freehand holds one `model` key, not a list, so `apply` writes the
+        group's default and the gateway base/key-ref into a flat config."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text("{}", encoding="utf-8")
+            spec = registry.load_one("freehand")
+            adapter = adapters.FreehandAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": path})
+            )
+            with patch.object(
+                adapters.config, "NINEROUTER_BASE_URL", "http://127.0.0.1:20128/v1"
+            ), patch.object(adapters.config, "NINEROUTER_API_KEY", "sk-test"):
+                result = adapter.apply(allow=["claude-sonnet-4-6", "All"])
+                self.assertEqual(
+                    adapter.run_env_set(), {"NINEROUTER_API_KEY": "sk-test"}
+                )
+            self.assertTrue(result.ok, result.detail)
+            written = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(written["model"], "claude-sonnet-4-6")
+            self.assertEqual(written["api_base"], "http://127.0.0.1:20128/v1")
+            self.assertEqual(written["api_key_env"], "NINEROUTER_API_KEY")
+            self.assertNotIn("sk-test", path.read_text(encoding="utf-8"), "no secret in the file")
+            self.assertEqual(adapter.configured_models(), ["claude-sonnet-4-6"])
+
+    def test_freehand_apply_drops_a_model_outside_the_group(self):
+        """A model outside the allowed group must not survive as the default:
+        `apply` rewrites it, exactly as the other peers rewrite their lists."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({"model": "gemini-4-neon"}), encoding="utf-8")
+            spec = registry.load_one("freehand")
+            adapter = adapters.FreehandAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": path})
+            )
+            adapter.apply(allow=["claude-sonnet-4-6"])
+            written = json.loads(path.read_text(encoding="utf-8"))
+            self.assertNotEqual(written["model"], "gemini-4-neon")
 
     def test_t3code_headless_puts_the_prompt_after_the_project(self):
         """`thread start` takes <project> <message>; the other order sends the

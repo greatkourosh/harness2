@@ -1,0 +1,47 @@
+# freehand — Microsoft's agent harness: one bash tool, a ~200-word prompt,
+# a context the model manages itself. Frontier-model lane ("bitter lesson").
+#
+# Config is JSON: {"provider": "openai-chat", "model": <id>,
+# "api_base": <gateway>, "api_key_env": "NINEROUTER_API_KEY", "auth": "api_key"}.
+# The api base is OpenAI-compatible chat completions, and the key is a
+# CredentialRef (`api_key_env` names an env var), so `apply` never writes a
+# literal secret — the same posture the deepseek manifest keeps.
+#
+# One `model` key per config, not a list: the group is enforced by writing the
+# manifest `default_model` (see the comment on `apply` in the adapter), so a
+# combo or id the manifest wants must survive as the default.
+
+id = "freehand"
+label = "freehand (Microsoft)"
+config_path = "~/.freehand/config.json"
+config_format = "freehand-json"
+adapter = "freehand"
+key_name = "freehand_harness"
+
+binary = "freehand"
+# `--json` gives one JSON object per line, closing with a `result` event whose
+# `summary` is the model's final reply (plus a `model_call` event per assistant
+# round). Without it FreeHand emits a text stream and a bench run reports
+# `answer: null` and no turn count.
+headless = ["-p", "{prompt}", "--json"]
+# `freehand -c` continues the most recent session in this working directory.
+model_flag = "--model"
+continue_flag = "-c"
+trace_glob = "~/.freehand/sessions/**/*"
+
+# Group assignment: Freehand is a frontier-model harness, so it rides the same
+# routing combos as pi. The concrete default is what a run actually sends.
+allowed_models = [
+  "All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning",
+  "Vision", "local", "claude-sonnet-4-6",
+]
+
+# Routing: the frontier/decision-heavy lane. Lower priority than pi so pi stays
+# the default code/debug pick; freehand is there for the tasks that want a
+# frontier model in charge.
+routes = ["refactor", "debug", "fix", "test", "review", "design"]
+default_model = "claude-sonnet-4-6"
+priority = 5
+
+[env]
+FREEHAND_HOME = "~/.freehand"

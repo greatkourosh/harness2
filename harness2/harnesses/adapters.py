@@ -596,6 +596,48 @@ class KiroCliAdapter(Adapter):
         )
 
 
+class FreehandAdapter(Adapter):
+    """freehand: `~/.freehand/config.json`, one flat model key + a CredentialRef.
+
+    freehand's config is a single model selection, not a list, so the manifest
+    group cannot be rewritten in full the way pi's `models` array can. What
+    `apply` does instead is write the group's *default* model into `model` —
+    the id the manifest says this harness should run — and wire the gateway's
+    base URL and key-ref. The key is a name (`api_key_env`), not a literal, so
+    no secret is written; the var is supplied at run time by `run_env_set`.
+    """
+
+    def current(self) -> dict:
+        return _read_json(self.spec.config_path)
+
+    def configured_models(self) -> list[str]:
+        model = self.current().get("model")
+        return [str(model)] if model else []
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        data = _read_json(self.spec.config_path)
+        # The model is the id a run actually sends. Prefer the manifest's default
+        # when it is in the allowed group, else the first allowed id, else keep
+        # whatever it had (an explicit --model on the command line still works).
+        chosen = data.get("model") or ""
+        if not chosen or (allow and chosen not in allow):
+            preferred = self.spec.default_model if self.spec.default_model in (allow or ()) else ""
+            chosen = preferred or ((allow or [])[0] if allow else chosen)
+        data.update(
+            {
+                "provider": "openai-chat",
+                "model": chosen,
+                "api_base": config.NINEROUTER_BASE_URL,
+                "api_key_env": "NINEROUTER_API_KEY",
+            }
+        )
+        backup = _write_json(self.spec.config_path, data)
+        return Result(True, f"model={chosen}", self.spec.config_path, backup)
+
+    def run_env_set(self, *, workspace: Path | None = None) -> dict[str, str]:
+        return {"NINEROUTER_API_KEY": config.NINEROUTER_API_KEY}
+
+
 ADAPTERS: dict[str, type[Adapter]] = {
     "pi": PiAdapter,
     "kiro-cli": KiroCliAdapter,
@@ -604,6 +646,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "claude-code": ClaudeCodeAdapter,
     "claude-desktop": ClaudeDesktopAdapter,
     "t3code": T3CodeAdapter,
+    "freehand": FreehandAdapter,
 }
 
 
