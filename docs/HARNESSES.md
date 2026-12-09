@@ -91,6 +91,7 @@ the user's own file, often carrying settings this package knows nothing about.
 | `claude-code` | `~/.claude/settings.json` | `claude -p … --permission-mode bypassPermissions --output-format stream-json --verbose` | local first, Claude on `--model` |
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
 | `kiro-cli` | `~/.kiro/settings/cli.json` | `kiro-cli chat … --output-format stream-json` | Kiro's own entitlement |
+| `ori` | `~/.ori` | `ori code prompt …` | OpenRouter's catalog (Ori's own account) |
 | `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
 
 `claude-desktop` is inventory-only: the Electron app has no flag that takes a
@@ -200,6 +201,18 @@ harness2 should read and write. Its headless stream is ACP
 carry a kiro branch: `_final_text` concatenates `agent_message_chunk` prose, and
 `_render_acp_events` maps `tool_call`/`tool_call_update`/`agent_message_chunk`
 onto the shared `[ACTION]`/`[OBSERVATION]` grammar.
+
+`ori` (OpenRouter, added 2026-12-09) is the second exception to the gateway
+story. Ori signs in to OpenRouter's own account (`ori login`, OAuth, or
+`OPENROUTER_API_KEY`) and launches agents against **OpenRouter's catalog**, so
+nothing in it points at 9router: `apply` writes nothing (a gateway model list
+would name ids OpenRouter does not serve, and a credential is the one thing an
+adapter must never touch), `--model` is left empty so a 9router combo is never
+sent upstream, and `allowed_models` is empty. Its own agent is Ori Code (`ori
+code prompt …` runs one prompt headlessly); `ori` can also launch the other
+peers' CLIs through OpenRouter, but those are registered directly. Not signed
+in yet (2026-12-09), so no successful run is recorded — `ori login` is the sole
+remaining step.
 
 ## Getting the binaries on PATH
 

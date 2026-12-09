@@ -596,6 +596,35 @@ class KiroCliAdapter(Adapter):
         )
 
 
+class OriAdapter(Adapter):
+    """ori: `~/.ori`, OpenRouter's launcher — account-based, no gateway surface.
+
+    Ori signs in to OpenRouter's own account (`ori login`, or
+    `OPENROUTER_API_KEY`) and launches agents against OpenRouter's catalog, so
+    there is no base-URL or key setting pointing at 9router and `apply` has
+    nothing to write — a model list would name ids OpenRouter does not serve and
+    a credential is the one thing an adapter must never touch. `configured_models`
+    reads the one benign, readable knob: the last model a launch used.
+    """
+
+    def current(self) -> dict:
+        data = _read_json(self.spec.config_path / "config.json")
+        return {"permissions": data}
+
+    def configured_models(self) -> list[str]:
+        model = (self.current()["permissions"] or {}).get("model")
+        return [str(model)] if model else []
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        return Result(
+            True,
+            "ori signs in to OpenRouter itself (`ori login`) and serves that "
+            "account's catalog, so there is no gateway model list or key to "
+            "write here",
+            self.spec.config_path,
+        )
+
+
 class FreehandAdapter(Adapter):
     """freehand: `~/.freehand/config.json`, one flat model key + a CredentialRef.
 
@@ -647,6 +676,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "claude-desktop": ClaudeDesktopAdapter,
     "t3code": T3CodeAdapter,
     "freehand": FreehandAdapter,
+    "ori": OriAdapter,
 }
 
 

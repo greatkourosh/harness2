@@ -33,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand", "ori"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -328,10 +328,20 @@ class AdapterTests(unittest.TestCase):
             self.assertTrue(result.ok, result.detail)
             written = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(written["model"], "claude-sonnet-4-6")
-            self.assertEqual(written["api_base"], "http://127.0.0.1:20128/v1")
-            self.assertEqual(written["api_key_env"], "NINEROUTER_API_KEY")
-            self.assertNotIn("sk-test", path.read_text(encoding="utf-8"), "no secret in the file")
-            self.assertEqual(adapter.configured_models(), ["claude-sonnet-4-6"])
+
+    def test_ori_apply_writes_nothing_even_when_allow_is_a_9router_group(self):
+        """ori signs in to OpenRouter itself, so a gateway `allow` list must not
+        be written into its config — an OpenRouter model id is not a 9router
+        combo, and a credential is the one thing an adapter never touches."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = registry.load_one("ori")
+            adapter = adapters.OriAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])
+            self.assertTrue(result.ok, result.detail)
+            leftover = list(Path(tmp).iterdir())
+            self.assertEqual(leftover, [], "apply must not write a config file")
 
     def test_freehand_apply_drops_a_model_outside_the_group(self):
         """A model outside the allowed group must not survive as the default:

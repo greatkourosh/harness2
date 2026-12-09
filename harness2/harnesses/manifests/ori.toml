@@ -1,0 +1,47 @@
+# ori — OpenRouter's agent launcher (ori-code is its own agent; 0.18.1 as of
+# 2026-12-09).
+#
+# ori is the other exception to the gateway story, alongside kiro-cli: it signs
+# in to OpenRouter's own account (`ori login`, OAuth, or `OPENROUTER_API_KEY`)
+# and launches agents against OpenRouter's catalog, so it never points at
+# 9router and there is no gateway key or model group to write. Registered
+# because it is a real agent on this machine the panel and `do` can route to,
+# and because `--model` here names an OpenRouter id (`anthropic/claude-sonnet-4.6`),
+# never a 9router combo, so model_flag is deliberately empty.
+#
+# `ori` also wraps other CLIs (claude/codex/opencode/…) through OpenRouter, but
+# those peers are registered directly; this manifest is for `ori-code`, Ori's
+# own durable agent (`ori code prompt`).
+#
+# Verified live 2026-12-09: `ori --version` -> 0.18.1+f6bb7e8; `ori code prompt`
+# downloaded the Ori Code build then failed only on the missing OpenRouter
+# credential (`ORI_CLI_OPENROUTER_CREDENTIAL_MISSING`). Not signed in yet, so
+# no successful run is recorded.
+
+id = "ori"
+label = "ori / ori-code (OpenRouter)"
+config_path = "~/.ori"
+config_format = "ori-json"
+adapter = "ori"
+key_name = "ori_harness"
+
+binary = "ori"
+# `ori code` == `ori ori-code` aliases; `prompt` runs one prompt headlessly and
+# prints the assistant's answer to stdout. `--model` is left to the caller and
+# must be an OpenRouter id, so model_flag stays "" (a 9router combo would be
+# sent upstream and rejected).
+headless = ["code", "prompt", "{prompt}"]
+model_flag = ""
+trace_glob = "~/.ori/code/**/sessions/**"
+skills_dir = "~/.ori/code/skills"
+
+# Ori serves OpenRouter's whole catalog — the account's entitlement, not a
+# gateway group — so no model restriction and no default model: a run sends no
+# --model and the agent picks (defaulting to the config file's `model`).
+allowed_models = []
+default_model = ""
+
+# Routing: ori's lane is any model from OpenRouter's catalog and any agent it
+# can launch through OpenRouter — the words no 9router-backed peer owns.
+routes = ["openrouter", "launch", "catalog"]
+priority = 2
