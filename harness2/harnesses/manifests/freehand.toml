@@ -42,6 +42,3 @@ allowed_models = [
 routes = ["refactor", "debug", "fix", "test", "review", "design"]
 default_model = "claude-sonnet-4-6"
 priority = 5
-
-[env]
-FREEHAND_HOME = "~/.freehand"
