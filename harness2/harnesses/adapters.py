@@ -625,6 +625,51 @@ class OriAdapter(Adapter):
         )
 
 
+class PerchAdapter(OriAdapter):
+    """perch: `~/.perch`, Perch AI's terminal agent — account-based.
+
+    Like ori and codebuddy, perch signs in to Perch's own service (`perch
+    login`, Google/GitHub) and serves that account's models, so `apply` writes
+    nothing: no gateway model group and no credential.
+    """
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        return Result(
+            True,
+            "perch signs in to Perch AI itself (`perch login`) and serves that "
+            "account's models, so there is no gateway model list or key to "
+            "write here",
+            self.spec.config_path,
+        )
+
+class CodebuddyAdapter(OriAdapter):
+    """codebuddy: `~/.codebuddy`, Tencent's CodeBuddy Code — account-based.
+
+    Like ori, codebuddy signs in to Tencent's own service (`/login`, or
+    CODEBUDDY_API_KEY / CODEBUDDY_AUTH_TOKEN) and serves that account's model
+    entitlement, so `apply` writes no gateway config or key. The one readable
+    knob is the chosen model in `settings.json`.
+    """
+
+    def _settings_path(self) -> Path:
+        return self.spec.config_path / "settings.json"
+
+    def current(self) -> dict:
+        return {"settings": _read_json(self._settings_path())}
+
+    def configured_models(self) -> list[str]:
+        model = (self.current()["settings"] or {}).get("model")
+        return [str(model)] if model else []
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        return Result(
+            True,
+            "codebuddy signs in to Tencent itself (`codebuddy`, then /login) and "
+            "serves that account's models, so there is no gateway model list or "
+            "key to write here",
+            self.spec.config_path,
+        )
+
 class FreehandAdapter(Adapter):
     """freehand: `~/.freehand/config.json`, one flat model key + a CredentialRef.
 
@@ -677,6 +722,8 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "t3code": T3CodeAdapter,
     "freehand": FreehandAdapter,
     "ori": OriAdapter,
+    "perch": PerchAdapter,
+    "codebuddy": CodebuddyAdapter,
 }
 
 

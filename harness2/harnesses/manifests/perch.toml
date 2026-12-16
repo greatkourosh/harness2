@@ -1,0 +1,45 @@
+# perch — Perch AI's terminal agent (`perchai-cli`, 2.4.151 as of 2026-12-16).
+#
+# Account-based peer like kiro-cli, ori and codebuddy: it signs in to Perch's
+# own service (`perch login`, Google/GitHub) and serves that account's models,
+# so it never spends 9router and `apply` writes no gateway config or key.
+#
+# Perch has no public API; its hosted models are only reachable through Perch
+# Web, Desktop and this CLI. Bring-your-own-key custom endpoints must be public
+# https (localhost is rejected), so 9router cannot back it. `perch byolm` can
+# point it at a local OpenAI-compatible endpoint, but then it spends that model,
+# not Perch's allowance.
+#
+# Install: npm i -g perchai-cli (Node >=22); symlink ~/.local/bin/perch if nvm.
+# Verified 2026-12-16 (2.4.151, before sign-in):
+#   perch run "Reply with exactly: PERCH_OK" --json
+# -> `perch status` reports "Not signed in. Run `perch login`."; CLI runs.
+# `run --json` prints one pretty-printed JSON object (assistantText is the
+# reply, status/usage alongside), not JSONL. See _final_text in
+# benchmarks/external_runner.py for the pretty-JSON branch.
+
+id = "perch"
+label = "perch (Perch AI)"
+config_path = "~/.perch"
+config_format = "perch-json"
+adapter = "perch"
+key_name = "perch_harness"
+
+binary = "perch"
+headless = ["run", "{prompt}", "--json"]
+# `--model` takes a Perch Roost tier/model, never a 9router id, so harness2
+# must not pass its gateway model.
+model_flag = ""
+continue_flag = ""
+trace_glob = "~/.perch/**"
+skills_dir = "~/.perch/skills"
+
+# Perch's model list and tiers belong to the signed-in account, not a gateway
+# group. No default: Perch routes through Roost when no model is pinned.
+allowed_models = []
+default_model = ""
+
+# Routing: private lane for Perch/Perch AI requests; does not compete with the
+# code/docs lanes.
+routes = ["perch", "perchai", "roost"]
+priority = 2

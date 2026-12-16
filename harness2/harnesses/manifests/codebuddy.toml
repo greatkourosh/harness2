@@ -1,0 +1,74 @@
+# codebuddy — Tencent CodeBuddy Code (the CLI engine behind WorkBuddy;
+# 2.191.3 as of 2026-12-16).
+#
+# Account-based peer like kiro-cli and ori: it signs in to Tencent's own
+# service (`/login` -> browser handoff, or CODEBUDDY_API_KEY /
+# CODEBUDDY_AUTH_TOKEN) and serves the account's model entitlement, so it does
+# not spend 9router and `apply` writes no gateway config or key.
+#
+# Still the same family as WorkBuddy: the product config lists the WorkBuddy
+# model ids (deepseek-v4.1-flash, hy3, gpt-5.5, gemini-3.5-flash, glm-5.3,
+# kimi-k3, ...), and the CLI carries the workbuddy-desktop host integration.
+# Install: /media/kourosh/DEVNVME/tools/codebuddy, wrapper ~/.local/bin/codebuddy.
+#
+# Verified 2026-12-16 (2.191.3, before sign-in):
+#   codebuddy -p "..." --output-format stream-json --dangerously-skip-permissions
+# emits Claude-Code-shaped events (system/init, assistant, result) and ends
+# with result error_during_execution "Authentication required. Please use
+# /login command to sign in to your account" -> CLI and output parsing work;
+# no successful model run recorded yet (sign-in needed).
+#
+# Config lives under ~/.codebuddy (settings.json, projects/<slug>/*.jsonl).
+
+id = "codebuddy"
+label = "codebuddy (Tencent CodeBuddy / WorkBuddy engine)"
+config_path = "~/.codebuddy"
+config_format = "codebuddy-json"
+adapter = "codebuddy"
+key_name = "codebuddy_harness"
+
+binary = "codebuddy"
+# `-p` is headless; stream-json emits Claude-Code-compatible events, which the
+# shared renderer already reads. Headless tool use must be pre-authorized.
+headless = [
+  "-p", "{prompt}",
+  "--output-format", "stream-json",
+  "--dangerously-skip-permissions",
+]
+model_flag = "--model"
+continue_flag = "--continue"
+trace_glob = "~/.codebuddy/projects/**/*.jsonl"
+skills_dir = "~/.codebuddy/skills"
+
+# The ids product.json gives the `cli` agent (verified 2026-12-16). The list is
+# the account's entitlement, not a 9router group; `apply` ignores the gateway
+# catalog. deepseek-v4.1-flash is the x0.00 free model WorkBuddy's promo names.
+allowed_models = [
+  "default-model",
+  "fast-model",
+  "balanced-model",
+  "primary-model",
+  "deep-model",
+  "hy4-preview",
+  "hy3",
+  "deepseek-v4.1-flash",
+  "gpt-6-astra",
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gpt-5.6-luna",
+  "gpt-5.5",
+  "gpt-5.4",
+  "gemini-3.5-flash",
+  "glm-5.3-flash",
+  "glm-5.3",
+  "glm-5.2",
+  "kimi-k3",
+  "kimi-k2.6",
+  "kimi-k2.8-preview",
+]
+default_model = "deepseek-v4.1-flash"
+
+# Routing: private lane for WorkBuddy/CodeBuddy/free-credit requests; it does
+# not compete with pi/opencode/freehand's code or docs routes.
+routes = ["workbuddy", "codebuddy", "tencent", "free", "credits"]
+priority = 2

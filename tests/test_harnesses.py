@@ -33,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand", "ori"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand", "ori", "perch", "codebuddy"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -336,6 +336,38 @@ class AdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spec = registry.load_one("ori")
             adapter = adapters.OriAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])
+            self.assertTrue(result.ok, result.detail)
+            leftover = list(Path(tmp).iterdir())
+            self.assertEqual(leftover, [], "apply must not write a config file")
+
+    def test_perch_apply_writes_nothing_and_pretty_json_answer_is_read(self):
+        """perch signs in to Perch AI itself, so `apply` writes no gateway
+        config; `run --json` emits one pretty-printed object whose
+        assistantText is the closing reply."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = registry.load_one("perch")
+            adapter = adapters.PerchAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])
+            self.assertTrue(result.ok, result.detail)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            session = Path(tmp) / "perch_session.jsonl"
+            session.write_text(
+                json.dumps({"assistantText": "PERCH_OK", "status": "completed"}, indent=2),
+                encoding="utf-8",
+            )
+            self.assertEqual(external_runner._final_text(session), "PERCH_OK")
+
+    def test_codebuddy_apply_writes_nothing_even_when_allow_is_a_9router_group(self):
+        """codebuddy signs in to Tencent itself, so a gateway `allow` list must
+        not be written into its config."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = registry.load_one("codebuddy")
+            adapter = adapters.CodebuddyAdapter(
                 type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
             )
             result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])

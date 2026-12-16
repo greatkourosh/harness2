@@ -92,6 +92,8 @@ the user's own file, often carrying settings this package knows nothing about.
 | `claude-desktop` | `~/.config/Claude/claude_desktop_config.json` | *(none)* | Gemini |
 | `kiro-cli` | `~/.kiro/settings/cli.json` | `kiro-cli chat … --output-format stream-json` | Kiro's own entitlement |
 | `ori` | `~/.ori` | `ori code prompt …` | OpenRouter's catalog (Ori's own account) |
+| `perch` | `~/.perch` | `perch run "<task>" --json` | Perch account's models (Roost tiers) |
+| `codebuddy` | `~/.codebuddy` | `codebuddy -p … --output-format stream-json --dangerously-skip-permissions` | CodeBuddy/WorkBuddy account's models (incl. `deepseek-v4.1-flash`) |
 | `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
 
 `claude-desktop` is inventory-only: the Electron app has no flag that takes a
@@ -187,6 +189,8 @@ as the connection's `model`; the model for a run still comes from `--model` per
 call. Its `--json` stream closes with a `result` event whose `summary` is the
 final reply, which `_final_text` reads (it also emits `model_call` per
 assistant round, counted as a turn).
+
+`perch` (Perch AI, added 2026-12-16) is the fourth account-based peer after kiro-cli, ori and codebuddy. It signs in to Perch's own service (`perch login`, Google/GitHub), and Perch has no public API, so nothing here can point it at 9router: `apply` writes nothing, `allowed_models` is empty and `model_flag` is deliberately empty because `--model` takes a Perch Roost tier, never a gateway id. `perch run "<task>" --json` prints one pretty-printed JSON object (not JSONL), so `_final_text` reads `assistantText` from the whole document; without that branch a successful run records `answer: null`. Bring-your-own-key custom endpoints require a public https URL (localhost is rejected), though `perch byolm` can attach a local OpenAI-compatible endpoint at the cost of Perch's own allowance. Not signed in yet (2026-12-16), so no successful run is recorded.
 
 `kiro-cli` is the exception to the gateway story. Kiro authenticates to its own
 service (`kiro-cli login`, Google/IdC) and its model list is the account's

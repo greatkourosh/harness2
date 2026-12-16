@@ -124,6 +124,15 @@ def _final_text(session: Path) -> str:
     if not session.is_file():
         return ""
     raw = session.read_text(encoding="utf-8", errors="replace")
+    # perch: `perch run --json` prints ONE pretty-printed JSON object (multiple
+    # lines), not a JSONL stream. Read assistantText from it before the
+    # line-by-line event scan, which cannot parse pretty JSON.
+    try:
+        whole = json.loads(raw)
+    except json.JSONDecodeError:
+        whole = None
+    if isinstance(whole, dict) and isinstance(whole.get("assistantText"), str):
+        return whole["assistantText"].strip()
     last_result, last_item_text = "", ""
     said_parts: list[str] = []
     for line in raw.splitlines():
