@@ -251,8 +251,8 @@ ln -sf ~/tools/deepseek_harness/apps/cli/lib/bin.js           ~/.local/bin/dsh
 ```bash
 cat > ~/.local/bin/opencode <<'EOF'
 #!/bin/bash
-exec /path/to/harness2/dependencies/tools/node_modules/.bin/bun \
-  run --cwd /path/to/tools/opencode/packages/opencode \
+exec /media/kourosh/DEVNVME/tools/harness2/dependencies/tools/node_modules/.bin/bun \
+  run --cwd /media/kourosh/DEVNVME/tools/opencode/packages/opencode \
   --conditions=browser src/index.ts "$@"
 EOF
 chmod +x ~/.local/bin/opencode
