@@ -11,12 +11,11 @@
 # kimi-k3, ...), and the CLI carries the workbuddy-desktop host integration.
 # Install: /media/kourosh/DEVNVME/tools/codebuddy, wrapper ~/.local/bin/codebuddy.
 #
-# Verified 2026-12-16 (2.191.3, before sign-in):
-#   codebuddy -p "..." --output-format stream-json --dangerously-skip-permissions
-# emits Claude-Code-shaped events (system/init, assistant, result) and ends
-# with result error_during_execution "Authentication required. Please use
-# /login command to sign in to your account" -> CLI and output parsing work;
-# no successful model run recorded yet (sign-in needed).
+# Verified 2026-12-17 (2.191.3, signed in): browser OAuth via /login
+#   (Google, International Site) -> "Successfully signed in", token under
+#   ~/.codebuddy. Headless run returns result subtype=success, is_error=false,
+#   cost=0; default model and --model deepseek-v4.1-flash both run free.
+#   (Before sign-in it returned error_during_execution "Authentication required".)
 #
 # Config lives under ~/.codebuddy (settings.json, projects/<slug>/*.jsonl).
 

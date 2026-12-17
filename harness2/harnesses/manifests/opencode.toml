@@ -41,6 +41,7 @@ allowed_models = [
     "claude-opus-4-7",
     "All", "Safe", "Coding", "General", "Fast", "FreeFallback", "Reasoning",
     "Vision", "Audio", "local",
+    "oc/subq-savant-1.4-free",
 ]
 
 # Routing: opencode is the general-purpose interactive agent here.
