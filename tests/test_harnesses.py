@@ -33,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         ids = {s.id for s in specs}
         self.assertEqual(
             ids,
-            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand", "ori", "perch", "codebuddy"},
+            {"pi", "opencode", "deepseek", "claude-code", "claude-desktop", "t3code", "kiro-cli", "freehand", "ori", "perch", "codebuddy", "free-pi"},
         )
         for spec in specs:
             self.assertTrue(spec.config_path.is_absolute(), spec.id)
@@ -368,6 +368,19 @@ class AdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spec = registry.load_one("codebuddy")
             adapter = adapters.CodebuddyAdapter(
+                type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
+            )
+            result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])
+            self.assertTrue(result.ok, result.detail)
+            leftover = list(Path(tmp).iterdir())
+            self.assertEqual(leftover, [], "apply must not write a config file")
+
+    def test_free_pi_apply_writes_nothing_even_when_allow_is_a_9router_group(self):
+        """free-pi signs in to Freepi itself, so a gateway `allow` list must not
+        be written into its config; it is inventory-only (TUI, no headless)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = registry.load_one("free-pi")
+            adapter = adapters.FreePiAdapter(
                 type(spec)(**{**spec.__dict__, "config_path": Path(tmp)})
             )
             result = adapter.apply(allow=["claude-sonnet-4-6", "Coding"])

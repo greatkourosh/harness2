@@ -1,0 +1,41 @@
+# free-pi — Freepi CLI, the ad-funded coding agent (free-pi-cli 0.6.39 as of
+# 2026-12-18; mirror at /media/kourosh/DEVNVME/tools/free_pi_harness, wrapper
+# ~/.local/bin/free-pi).
+#
+# Account-based peer like perch/kiro-cli/ori/codebuddy: it signs in to Freepi's
+# own service (GitHub device flow or guest trial) and serves Freepi's catalog
+# (unlimited free DeepSeek V4.1 Flash, daily allowance for the rest), so it
+# never spends 9router and `apply` writes no gateway config or key.
+#
+# No non-interactive mode: the CLI is a terminal TUI (the CLI-args test matrix
+# locks `-p`/`--print` and positional prompts as unknown args), so `can_run`
+# is false and `run` refuses with that reason — same inventory-only entry as
+# claude-desktop. It is registered because it is a real free agent here and
+# belongs in the harness list; interactive use is `free-pi` in a terminal.
+#
+# Source: cloned from github.com/dennisonbertram/free-pi-cli, tag main 6dd4f4e
+# (0.6.39); built with `bun run build` into dist/, run through the node in
+# ~/.nvm/versions/node/v24.22.3. Not signed in yet (2026-12-18), so no run.
+
+id = "free-pi"
+label = "free-pi (Freepi CLI, ad-funded)"
+config_path = "~/.free-pi"
+config_format = "free-pi"
+adapter = "free-pi"
+key_name = "free_pi_harness"
+
+binary = "free-pi"
+headless = []
+model_flag = ""
+trace_glob = "~/.free-pi/**"
+skills_dir = "~/.free-pi/agent/skills"
+can_run = false
+
+# Freepi's model catalog and allowance belong to the signed-in account, not a
+# gateway group. No default: the CLI picks from the server catalog.
+allowed_models = []
+default_model = ""
+
+# Routing: private lane for free-pi / Freepi / ad-funded requests.
+routes = ["freepi", "free-pi", "free pi", "ad-funded"]
+priority = 2

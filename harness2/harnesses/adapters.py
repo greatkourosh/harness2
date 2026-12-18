@@ -670,6 +670,26 @@ class CodebuddyAdapter(OriAdapter):
             self.spec.config_path,
         )
 
+class FreePiAdapter(OriAdapter):
+    """free-pi: `~/.free-pi`, Freepi's ad-funded coding agent — account-based.
+
+    Like ori and perch, free-pi signs in to Freepi's own service (GitHub
+    device flow or a guest trial) and serves the signed-in account's free
+    catalog, so `apply` writes nothing: no gateway model group and no
+    credential. Inventory-only entry: the CLI is a TUI with no headless mode
+    (its CLI-args tests lock `-p`/`--print` and positional prompts as unknown
+    args), so `run` refuses via can_run = false.
+    """
+
+    def apply(self, *, allow: list[str] | None = None) -> Result:
+        return Result(
+            True,
+            "free-pi signs in to Freepi itself (GitHub device flow / guest "
+            "trial) and serves that account's free catalog, so there is no "
+            "gateway model list or key to write here",
+            self.spec.config_path,
+        )
+
 class FreehandAdapter(Adapter):
     """freehand: `~/.freehand/config.json`, one flat model key + a CredentialRef.
 
@@ -723,6 +743,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "freehand": FreehandAdapter,
     "ori": OriAdapter,
     "perch": PerchAdapter,
+    "free-pi": FreePiAdapter,
     "codebuddy": CodebuddyAdapter,
 }
 

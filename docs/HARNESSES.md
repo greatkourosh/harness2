@@ -93,6 +93,7 @@ the user's own file, often carrying settings this package knows nothing about.
 | `kiro-cli` | `~/.kiro/settings/cli.json` | `kiro-cli chat … --output-format stream-json` | Kiro's own entitlement |
 | `ori` | `~/.ori` | `ori code prompt …` | OpenRouter's catalog (Ori's own account) |
 | `perch` | `~/.perch` | `perch run "<task>" --json` | Perch account's models (Roost tiers) |
+| `free-pi` | `~/.free-pi` | *(none)* | Freepi's account catalog (free DeepSeek V4.1 Flash + daily allowance) |
 | `codebuddy` | `~/.codebuddy` | `codebuddy -p … --output-format stream-json --dangerously-skip-permissions` | CodeBuddy/WorkBuddy account's models (incl. `deepseek-v4.1-flash`) |
 | `t3code` | `/media/kourosh/DEVNVME/tools/t3code-001/data` | `claude-sonnet-4-6` (pinned) | *(chosen in T3 Code)* |
 
@@ -191,6 +192,8 @@ final reply, which `_final_text` reads (it also emits `model_call` per
 assistant round, counted as a turn).
 
 `perch` (Perch AI, added 2026-12-16) is the fourth account-based peer after kiro-cli, ori and codebuddy. It signs in to Perch's own service (`perch login`, Google/GitHub), and Perch has no public API, so nothing here can point it at 9router: `apply` writes nothing, `allowed_models` is empty and `model_flag` is deliberately empty because `--model` takes a Perch Roost tier, never a gateway id. `perch run "<task>" --json` prints one pretty-printed JSON object (not JSONL), so `_final_text` reads `assistantText` from the whole document; without that branch a successful run records `answer: null`. Bring-your-own-key custom endpoints require a public https URL (localhost is rejected), though `perch byolm` can attach a local OpenAI-compatible endpoint at the cost of Perch's own allowance. Not signed in yet (2026-12-16), so no successful run is recorded.
+
+`free-pi` (Freepi CLI, added 2026-12-18) is the fifth account-based peer. It signs in to Freepi's own service (GitHub device flow or a guest trial — `free-pi-cli`, node >=22.19), so nothing here points it at 9router: `apply` writes nothing and `allowed_models` is empty, like perch/ori. It is inventory-only in the same sense as claude-desktop: the CLI is a terminal TUI with no flag that takes a prompt and prints an answer — its own CLI-args test matrix locks `-p`/`--print` and a positional prompt as unknown args that exit non-zero — so `can_run = false` and `run` refuses with "has no non-interactive mode". Registered because it is a real free agent (the mirror at `/media/kourosh/DEVNVME/tools/free_pi_harness`, wrapper `~/.local/bin/free-pi`) and belongs in the harness inventory; interactive use is `free-pi` in a terminal. Not signed in yet (2026-12-18), so no successful run is recorded.
 
 `kiro-cli` is the exception to the gateway story. Kiro authenticates to its own
 service (`kiro-cli login`, Google/IdC) and its model list is the account's
