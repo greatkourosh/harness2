@@ -14,7 +14,7 @@
 
 """A local panel for running tasks against several projects at once.
 
-    harness2-web            # http://127.0.0.1:8090
+    harness2-web            # http://127.0.0.1:8092
     harness2-web --port 9000 --host 0.0.0.0
 
 Serves one page and a small JSON API; both come from the standard library, so
@@ -402,7 +402,7 @@ def serve(host: str, port: int, *, root=None) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="harness2-web", description=__doc__)
     p.add_argument("--host", default="127.0.0.1", help="bind address (default loopback)")
-    p.add_argument("--port", type=int, default=8090)
+    p.add_argument("--port", type=int, default=8092)
     p.add_argument("--runs-root", default="", help="where task workspaces are written")
     args = p.parse_args(argv)
     root = args.runs_root or config.RUNS / "web"

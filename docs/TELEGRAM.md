@@ -43,7 +43,7 @@ silently-dead service.
 | `TELEGRAM_BOT_ID` | not read by the bot; recorded for humans. |
 | `HARNESS2_TELEGRAM_CHAT_ID` | the one chat the bot answers. Without it the bot answers only `/whoami` — and that message carries the chat's id and the env line to set. |
 | `SOCKS5_*` | proxies, used in numbered order as a failover list (`SOCKS5_01`, then `SOCKS5_02`, …). Format `host:port`, SOCKS5, no auth. The list is what makes a dead proxy survivable. |
-| `HARNESS2_PANEL_URL` | the panel the bot talks to; defaults to `http://127.0.0.1:8090`. |
+| `HARNESS2_PANEL_URL` | the panel the bot talks to; defaults to `http://127.0.0.1:8092`. |
 
 All of it comes from `.env`, which the bot loads itself (`config.load_dotenv`,
 `setdefault`, so the shell still wins). Editing `.env` and restarting the unit

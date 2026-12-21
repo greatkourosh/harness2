@@ -4,7 +4,7 @@ A local web panel for running tasks against several projects at once, and
 switching between them while they run.
 
 ```bash
-harness2-web                     # http://127.0.0.1:8090
+harness2-web                     # http://127.0.0.1:8092
 harness2-web --port 9000
 ```
 
@@ -309,7 +309,7 @@ The page is a thin client over a small JSON API, if you would rather script it:
 | `POST` | `/api/tasks/<id>/forget` | drop a finished task from the list |
 
 ```bash
-curl -s -X POST http://127.0.0.1:8090/api/tasks \
+curl -s -X POST http://127.0.0.1:8092/api/tasks \
   -H 'Content-Type: application/json' \
   -d '{"task":"find the failing test","project":"myrepo"}'
 ```
@@ -318,7 +318,7 @@ Probing the harnesses is the same request the button makes — no body, and it
 returns the result it just persisted:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8090/api/health | jq '.tiers, .harnesses'
+curl -s -X POST http://127.0.0.1:8092/api/health | jq '.tiers, .harnesses'
 ```
 
 `harness` and `model` are optional; leaving `harness` empty routes by the task
@@ -330,7 +330,7 @@ is `running`, and the `answer` once it settles.
 and ignored (both it and the harness come from that task):
 
 ```bash
-curl -s -X POST http://127.0.0.1:8090/api/tasks \
+curl -s -X POST http://127.0.0.1:8092/api/tasks \
   -H 'Content-Type: application/json' \
   -d '{"task":"now do step 2","continue_from":"04fa126a7b05"}'
 ```

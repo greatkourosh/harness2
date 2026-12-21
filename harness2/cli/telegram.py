@@ -14,7 +14,7 @@
 
 """Run the Telegram bot in front of the task panel.
 
-    harness2-telegram                       # panel on 127.0.0.1:8090
+    harness2-telegram                       # panel on 127.0.0.1:8092
     harness2-telegram --panel http://127.0.0.1:9000
     harness2-telegram --once                # one poll, then exit (smoke test)
 
@@ -37,7 +37,7 @@ from ..telegram.panel import Panel
 from ..telegram.transport import Telegram
 
 # Panel's own default; see cli/web.py.
-DEFAULT_PANEL = "http://127.0.0.1:8090"
+DEFAULT_PANEL = "http://127.0.0.1:8092"
 
 
 def proxies_from_env() -> list[str]:
