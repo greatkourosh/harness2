@@ -22,12 +22,14 @@ systemctl --user restart harness2-web.service
 journalctl --user -u harness2-web.service -f
 ```
 
-The unit sets `WorkingDirectory` to the repo and a `PATH` (see below) and nothing
-else: `harness2/config.py` loads `.env` itself (`load_dotenv` uses `setdefault`,
-so the shell still wins), which is what puts the 9router base URL, key and models
-in the panel's environment. That is worth knowing because a unit that starts with
-a bare environment would otherwise route every task to a harness with no
-gateway — the task would fail at the first model call, not at startup.
+The unit sets `WorkingDirectory` to the repo, a `PATH` (see below) and
+`--host 0.0.0.0 --port 8092` (LAN-reachable, matching every other project panel;
+drop the `--host` flag for loopback only): `harness2/config.py` loads `.env`
+itself (`load_dotenv` uses `setdefault`, so the shell still wins), which is what
+puts the 9router base URL, key and models in the panel's environment. That is
+worth knowing because a unit that starts with a bare environment would otherwise
+route every task to a harness with no gateway — the task would fail at the first
+model call, not at startup.
 
 `Linger` is on for this user, so the unit keeps running with no login session.
 
